@@ -122,16 +122,42 @@ jobs:
         run: |
           mkdir -p "${JNI_DIR}" app/assets
 
+          download_secret_file() {
+            local URL="$1"
+            local OUT="$2"
+            if [[ "${URL}" == *"drive.google.com"* ]] || [[ "${URL}" == *"drive.usercontent.google.com"* ]]; then
+              local GID=""
+              if [[ "${URL}" =~ /file/d/([a-zA-Z0-9_-]+) ]]; then
+                GID="${BASH_REMATCH[1]}"
+              elif [[ "${URL}" =~ [?&]id=([a-zA-Z0-9_-]+) ]]; then
+                GID="${BASH_REMATCH[1]}"
+              fi
+              if [ -n "${GID}" ]; then
+                echo "Detected Google Drive link; downloading file ID via gdown..."
+                if ! command -v gdown >/dev/null 2>&1; then
+                  python3 -m pip install --quiet --break-system-packages gdown || true
+                fi
+                if command -v gdown >/dev/null 2>&1 && gdown --id "${GID}" -O "${OUT}"; then
+                  return 0
+                fi
+                echo "Falling back to drive.usercontent.google.com direct download..."
+                curl -fSL "https://drive.usercontent.google.com/download?id=${GID}&export=download&confirm=t" -o "${OUT}"
+                return $?
+              fi
+            fi
+            curl -fSL "${URL}" -o "${OUT}"
+          }
+
           if [ -n "${JNILIBS_URL}" ] && [ ! -f "${JNI_DIR}/libmain.so" ]; then
             echo "Downloading prebuilt jniLibs from secret URL..."
-            curl -fSL "${JNILIBS_URL}" -o /tmp/jnilibs.zip
+            download_secret_file "${JNILIBS_URL}" /tmp/jnilibs.zip
             unzip -o /tmp/jnilibs.zip -d out/android/jniLibs
             rm -f /tmp/jnilibs.zip
           fi
 
           if [ -n "${DEFAULT_XEX_URL}" ] && [ ! -f "app/assets/default.xex" ] && [ ! -f "default.xex" ]; then
             echo "Downloading default.xex from secret URL into app/assets/default.xex..."
-            curl -fSL "${DEFAULT_XEX_URL}" -o app/assets/default.xex
+            download_secret_file "${DEFAULT_XEX_URL}" app/assets/default.xex
           fi
 
           if [ -f "default.xex" ] && [ ! -f "app/assets/default.xex" ]; then
@@ -142,8 +168,8 @@ jobs:
             XEX_SIZE="$(stat -c%s app/assets/default.xex)"
             XEX_SHA="$(sha256sum app/assets/default.xex | awk '{print $1}')"
             echo "app/assets/default.xex size=${XEX_SIZE} sha256=${XEX_SHA}"
-            if [ "${XEX_SIZE}" -lt 1000000 ]; then
-              echo "::error::app/assets/default.xex is too small (${XEX_SIZE} bytes); check that PES18_DEFAULT_XEX_URL is a direct download link."
+            if [ "${XEX_SIZE}" -lt 1000000 ] || head -c 256 app/assets/default.xex | grep -qiE '<!doctype html|<html'; then
+              echo "::error::app/assets/default.xex is invalid or an HTML page (${XEX_SIZE} bytes). Make sure the Google Drive file is set to 'Anyone with the link (Viewer)'."
               exit 1
             fi
           fi
