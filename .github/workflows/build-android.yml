@@ -509,7 +509,7 @@ jobs:
           if [ ! -f "out/shader_cache/shader_cache.cpp" ] && [ -f "tools/android/shader_cache.sh" ]; then
             echo "Generating Android SPIR-V shader cache via tools/android/shader_cache.sh..."
             chmod +x tools/android/shader_cache.sh
-            tools/android/shader_cache.sh
+            tools/android/shader_cache.sh "$GITHUB_WORKSPACE/app/assets"
           fi
 
           if [ "${{ steps.check.outputs.has_build_script }}" = "true" ]; then
