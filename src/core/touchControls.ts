@@ -45,6 +45,8 @@ export interface TouchControl {
 }
 
 export interface TouchSettings {
+  showControls: boolean;
+  sprintOnEdge: boolean;
   opacity: number;
   haptics: boolean;
   floating: boolean;
@@ -110,8 +112,9 @@ export function createDefaultControls(): TouchControl[] {
     mk('b', 'button', 'B', 'CENTRO', XINPUT.B, 'none', '#F0453F', 0.935, 0.67, 0.19, true),
     mk('x', 'button', 'X', 'TIRO', XINPUT.X, 'none', '#3D9BFF', 0.775, 0.67, 0.19, true),
     mk('y', 'button', 'Y', 'HUECO', XINPUT.Y, 'none', '#FFC23C', 0.855, 0.50, 0.19, true),
+    mk('onetwo', 'button', '1-2', 'LB+A', XINPUT.LB | XINPUT.A, 'none', '#2ECC71', 0.94, 0.39, 0.13, true),
     mk('rb', 'button', 'RB', 'CORRER', XINPUT.RB, 'none', DARK, 0.70, 0.87, 0.18, true),
-    mk('rt', 'trigger', 'RT', '', 0, 'right', DARK, 0.93, 0.26, 0.15, true),
+    mk('rt', 'trigger', 'RT', '', 0, 'right', DARK, 0.93, 0.23, 0.14, true),
     mk('lb', 'button', 'LB', 'CAMBIAR', XINPUT.LB, 'none', DARK, 0.07, 0.26, 0.15, true),
     mk('lt', 'trigger', 'LT', '', 0, 'left', DARK, 0.17, 0.26, 0.15, true),
     mk('back', 'button', 'BACK', '', XINPUT.BACK, 'none', DARK, 0.40, 0.08, 0.10, true),
@@ -168,7 +171,9 @@ export function forgetTouchLayout(): void {
 }
 
 export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
-  opacity: 0.75,
+  showControls: true,
+  sprintOnEdge: true,
+  opacity: 0.52,
   haptics: true,
   floating: true,
   hideWithGamepad: true,
@@ -180,7 +185,9 @@ export function loadTouchSettings(): TouchSettings {
     if (!raw) return { ...DEFAULT_TOUCH_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<TouchSettings>;
     return {
-      opacity: clamp(typeof parsed.opacity === 'number' ? parsed.opacity : 0.75, 0.15, 1),
+      showControls: typeof parsed.showControls === 'boolean' ? parsed.showControls : true,
+      sprintOnEdge: typeof parsed.sprintOnEdge === 'boolean' ? parsed.sprintOnEdge : true,
+      opacity: clamp(typeof parsed.opacity === 'number' ? parsed.opacity : 0.52, 0.15, 1),
       haptics: typeof parsed.haptics === 'boolean' ? parsed.haptics : true,
       floating: typeof parsed.floating === 'boolean' ? parsed.floating : true,
       hideWithGamepad: typeof parsed.hideWithGamepad === 'boolean' ? parsed.hideWithGamepad : true,

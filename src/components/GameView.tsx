@@ -16,9 +16,11 @@ interface GameViewProps {
   targetFps: string;
   initialStretch: boolean;
   initialShowFps: boolean;
+  initialEditing?: boolean;
   uiLang: UiLang;
   onChangeStretch: (on: boolean) => void;
   onChangeShowFps: (on: boolean) => void;
+  onTouchSettingsChanged?: (settings: TouchSettings) => void;
   onExit: () => void;
 }
 
@@ -45,14 +47,16 @@ export function GameView({
   targetFps,
   initialStretch,
   initialShowFps,
+  initialEditing = false,
   uiLang,
   onChangeStretch,
   onChangeShowFps,
+  onTouchSettingsChanged,
   onExit,
 }: GameViewProps) {
   const t = getStrings(uiLang);
   const padRef = useRef<TouchControlsHandle | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(initialEditing);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -100,6 +104,7 @@ export function GameView({
     setTouchSettings((prev) => {
       const next = { ...prev, [key]: value };
       saveTouchSettings(next);
+      onTouchSettingsChanged?.(next);
       return next;
     });
   };
@@ -198,61 +203,117 @@ export function GameView({
         onSelectedChange={setSelectedLabel}
       />
 
-      {/* Editor toolbar matching GameActivity.buildToolbar */}
+      {/* PES 2018 JP–style floating control editor */}
       {editing && (
-        <div className="absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2 rounded-[14px] border border-white/35 bg-[#121A22]/90 px-3 py-2 shadow-2xl text-center max-w-[95vw]">
-          <p className="text-[12px] text-white/80">
-            {t.editorHint}{selectedLabel ? ` · ${t.editorSelected}: ${selectedLabel}` : ''}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => padRef.current?.resizeSelected(1 / 1.12)}
-              className="rounded-[10px] bg-[#2A3440] px-3 py-1.5 text-[13px] text-white hover:bg-[#364352]"
-            >
-              {t.sizeMinus}
-            </button>
-            <button
-              type="button"
-              onClick={() => padRef.current?.resizeSelected(1.12)}
-              className="rounded-[10px] bg-[#2A3440] px-3 py-1.5 text-[13px] text-white hover:bg-[#364352]"
-            >
-              {t.sizePlus}
-            </button>
-            <button
-              type="button"
-              onClick={() => padRef.current?.toggleSelectedVisible()}
-              className="rounded-[10px] bg-[#2A3440] px-3 py-1.5 text-[13px] text-white hover:bg-[#364352]"
-            >
-              {t.toggleVisible}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="rounded-[10px] bg-[#2A3440] px-3 py-1.5 text-[13px] text-white hover:bg-[#364352]"
-            >
-              {t.settings}
-            </button>
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(true)}
-              className="rounded-[10px] bg-[#2A3440] px-3 py-1.5 text-[13px] text-white hover:bg-[#364352]"
-            >
-              {t.reset}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                padRef.current?.save();
-                setEditing(false);
-                setSelectedLabel(null);
-              }}
-              className="rounded-[10px] bg-[#D32F2F] px-3.5 py-1.5 text-[13px] font-bold text-white hover:brightness-110"
-            >
-              {t.done}
-            </button>
+        <>
+          {/* Top header bar */}
+          <div className="absolute left-1/2 top-3 z-30 flex w-[min(94vw,680px)] -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-full border border-white/25 bg-[#121822]/90 px-4 py-2 shadow-2xl backdrop-blur-md">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#22C55E]/20 text-xs text-[#4ADE80]">
+                ⊞
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-[13px] font-bold text-white leading-tight">
+                  {t.editLayoutBtn}
+                  {selectedLabel ? ` · ${selectedLabel}` : ''}
+                </div>
+                <div className="truncate text-[11px] text-white/65 leading-tight">{t.editorHint}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(true)}
+                className="rounded-full border border-white/30 bg-white/10 px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-white/20 cursor-pointer"
+              >
+                {t.reset}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  padRef.current?.save();
+                  setEditing(false);
+                  setSelectedLabel(null);
+                }}
+                className="rounded-full bg-[#2ECC71] px-4 py-1.5 text-[12px] font-bold text-[#0b1f12] hover:brightness-110 cursor-pointer"
+              >
+                {t.done}
+              </button>
+            </div>
           </div>
-        </div>
+
+          {/* Floating live opacity slider + quick control buttons */}
+          <div className="absolute left-1/2 top-[68px] z-30 w-[min(92vw,440px)] -translate-x-1/2 rounded-2xl border border-white/20 bg-[#121822]/88 px-4 py-3 shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between text-[13px] font-semibold text-white">
+              <span>{t.buttonOpacity}</span>
+              <span className="text-[#4ADE80] font-bold">{Math.round(touchSettings.opacity * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={15}
+              max={100}
+              value={Math.round(touchSettings.opacity * 100)}
+              onChange={(e) => updateTouchSetting('opacity', Number(e.target.value) / 100)}
+              className="mt-2 w-full accent-[#2ECC71] cursor-pointer"
+            />
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => padRef.current?.resizeSelected(1 / 1.12)}
+                className="rounded-lg bg-[#2A3440] px-2.5 py-1 text-[12px] text-white hover:bg-[#364352] cursor-pointer"
+              >
+                {t.sizeMinus}
+              </button>
+              <button
+                type="button"
+                onClick={() => padRef.current?.resizeSelected(1.12)}
+                className="rounded-lg bg-[#2A3440] px-2.5 py-1 text-[12px] text-white hover:bg-[#364352] cursor-pointer"
+              >
+                {t.sizePlus}
+              </button>
+              <button
+                type="button"
+                onClick={() => padRef.current?.toggleSelectedVisible()}
+                className="rounded-lg bg-[#2A3440] px-2.5 py-1 text-[12px] text-white hover:bg-[#364352] cursor-pointer"
+              >
+                {t.toggleVisible}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="rounded-lg bg-[#2A3440] px-2.5 py-1 text-[12px] text-white hover:bg-[#364352] cursor-pointer"
+              >
+                {t.settings}
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom floating Sprint-on-edge toggle card */}
+          <label
+            className={`absolute bottom-4 left-1/2 z-30 flex w-[min(90vw,280px)] -translate-x-1/2 cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 shadow-2xl backdrop-blur-md transition-colors ${
+              touchSettings.sprintOnEdge
+                ? 'border-[#A3E635] bg-[#121A22]/92'
+                : 'border-white/25 bg-[#121A22]/88'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold text-white leading-tight">{t.sprintEdgeBadge === 'LARI' ? 'Lari di tepi' : t.sprintOnEdgeLabel}</div>
+              <div className="truncate text-[11px] text-white/65 leading-tight">
+                {touchSettings.sprintOnEdge ? t.sprintOnEdgeShortOn : t.sprintOnEdgeShortOff}
+              </div>
+            </div>
+            <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+              <input
+                type="checkbox"
+                checked={touchSettings.sprintOnEdge}
+                onChange={(e) => updateTouchSetting('sprintOnEdge', e.target.checked)}
+                className="peer sr-only"
+              />
+              <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#A3E635]" />
+              <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-[#111827]" />
+            </span>
+          </label>
+        </>
       )}
 
       {/* Subtle top-right exit button when not editing */}
@@ -357,12 +418,30 @@ export function GameView({
               />
             </label>
             <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
+              <span>{t.showControlsLabel}</span>
+              <input
+                type="checkbox"
+                checked={touchSettings.showControls}
+                onChange={(e) => updateTouchSetting('showControls', e.target.checked)}
+                className="h-4 w-4 accent-[#EC008C]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
+              <span>{t.sprintOnEdgeLabel}</span>
+              <input
+                type="checkbox"
+                checked={touchSettings.sprintOnEdge}
+                onChange={(e) => updateTouchSetting('sprintOnEdge', e.target.checked)}
+                className="h-4 w-4 accent-[#EC008C]"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
               <span>{t.floatingStick}</span>
               <input
                 type="checkbox"
                 checked={touchSettings.floating}
                 onChange={(e) => updateTouchSetting('floating', e.target.checked)}
-                className="h-4 w-4 accent-[#FF3B30]"
+                className="h-4 w-4 accent-[#EC008C]"
               />
             </label>
             <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
@@ -371,22 +450,22 @@ export function GameView({
                 type="checkbox"
                 checked={touchSettings.haptics}
                 onChange={(e) => updateTouchSetting('haptics', e.target.checked)}
-                className="h-4 w-4 accent-[#FF3B30]"
+                className="h-4 w-4 accent-[#EC008C]"
               />
             </label>
             <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
-              <span>{t.hideWithGamepad}</span>
+              <span>{t.touchWithGamepadLabel}</span>
               <input
                 type="checkbox"
-                checked={touchSettings.hideWithGamepad}
-                onChange={(e) => updateTouchSetting('hideWithGamepad', e.target.checked)}
-                className="h-4 w-4 accent-[#FF3B30]"
+                checked={!touchSettings.hideWithGamepad}
+                onChange={(e) => updateTouchSetting('hideWithGamepad', !e.target.checked)}
+                className="h-4 w-4 accent-[#EC008C]"
               />
             </label>
             <div className="pt-1">
               <div className="mb-1 flex items-center justify-between text-sm">
-                <span>{t.buttonOpacity}</span>
-                <span className="text-[#FF8A80] font-bold">{Math.round(touchSettings.opacity * 100)} %</span>
+                <span>{t.allButtonsOpacity}</span>
+                <span className="text-[#FF6EC7] font-bold">{Math.round(touchSettings.opacity * 100)}%</span>
               </div>
               <input
                 type="range"
@@ -394,7 +473,7 @@ export function GameView({
                 max={100}
                 value={Math.round(touchSettings.opacity * 100)}
                 onChange={(e) => updateTouchSetting('opacity', Number(e.target.value) / 100)}
-                className="w-full accent-[#FF3B30]"
+                className="w-full accent-[#EC008C]"
               />
             </div>
             <details className="mt-3 rounded-lg border border-white/10 bg-black/30 p-2.5 text-xs">

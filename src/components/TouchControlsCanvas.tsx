@@ -90,6 +90,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
   const editingRef = useRef(editing);
   const settingsRef = useRef(settings);
   const hiddenRef = useRef(hiddenByGamepad);
+  const edgeSprintActiveRef = useRef(false);
   const lastStateKeyRef = useRef('');
 
   editingRef.current = editing;
@@ -105,7 +106,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
     let ry = 0;
     let lt = 0;
     let rt = 0;
-    if (active) {
+    if (active && settingsRef.current.showControls) {
       for (const c of controlsRef.current) {
         if (c.type === 'button' && c.pressed) buttons |= c.mask;
         else if (c.type === 'dpad') buttons |= c.dpad;
@@ -119,6 +120,9 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
           if (c.trigger === 'left') lt = 255;
           else rt = 255;
         }
+      }
+      if (edgeSprintActiveRef.current) {
+        buttons |= XINPUT.RB;
       }
     }
     const key = `${buttons}:${lx}:${ly}:${rx}:${ry}:${lt}:${rt}`;
@@ -151,9 +155,9 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (hiddenRef.current && !editingRef.current) return;
+    if ((!settingsRef.current.showControls || hiddenRef.current) && !editingRef.current) return;
     if (editingRef.current) {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.fillRect(0, 0, w, h);
     }
 
@@ -293,7 +297,8 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
 
     for (const c of controlsRef.current) {
       if (!c.visible && !editingRef.current) continue;
-      const alpha = c.visible ? (editingRef.current ? 1 : settingsRef.current.opacity) : 0.35;
+      const baseOpacity = settingsRef.current.opacity;
+      const alpha = c.visible ? (editingRef.current ? Math.max(0.25, baseOpacity) : baseOpacity) : 0.35;
       const cx = c.x * w;
       const cy = c.y * h;
       const full = radiusOf(c, h);
@@ -303,8 +308,13 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
         const scx = held ? c.originX : cx;
         const scy = held ? c.originY : cy;
         const knobR = full * 0.43;
+        const sprintGlow = c.id === 'ls' && edgeSprintActiveRef.current && !editingRef.current;
         drawShape(scx, scy, full, 1, well, alpha);
-        drawRing(scx, scy, full, 1, Math.max(1.5, full * 0.018), LIGHT, alpha * 0.47);
+        if (sprintGlow) {
+          drawRing(scx, scy, full * 1.04, 1, Math.max(2.5, full * 0.032), '#A3E635', 0.95);
+        } else {
+          drawRing(scx, scy, full, 1, Math.max(1.5, full * 0.018), LIGHT, alpha * 0.47);
+        }
         for (let i = 0; i < 4; i++) {
           const dx = i === 1 ? 1 : i === 3 ? -1 : 0;
           const dy = i === 0 ? -1 : i === 2 ? 1 : 0;
@@ -313,11 +323,21 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
         }
         const kx = scx + c.knobX * (full - knobR);
         const ky = scy + c.knobY * (full - knobR);
-        if (held) drawShape(kx, ky, knobR * 1.35, 1, makeGlow(ACCENT), alpha);
-        drawShape(kx, ky, knobR, 1, held ? makeSolid(ACCENT) : glass, alpha);
+        if (held) drawShape(kx, ky, knobR * 1.35, 1, makeGlow(sprintGlow ? '#A3E635' : ACCENT), alpha);
+        drawShape(kx, ky, knobR, 1, held ? makeSolid(sprintGlow ? '#65A30D' : ACCENT) : glass, alpha);
         drawShape(kx, ky, knobR * 0.92, 0.92, shine, alpha * 0.43);
-        drawRing(kx, ky, knobR, 1, Math.max(1.5, knobR * 0.045), LIGHT, alpha * 0.67);
+        drawRing(kx, ky, knobR, 1, Math.max(1.5, knobR * 0.045), sprintGlow ? '#ECFCCB' : LIGHT, alpha * 0.8);
         drawRing(kx, ky, knobR * 0.62, 1, Math.max(1, knobR * 0.03), LIGHT, alpha * 0.27);
+        if (sprintGlow) {
+          const badgeW = Math.max(46, full * 0.52);
+          const badgeH = Math.max(18, full * 0.2);
+          ctx.save();
+          ctx.fillStyle = '#A3E635';
+          drawRoundedRect(ctx, scx - badgeW / 2, scy - full - badgeH - 4, badgeW, badgeH, badgeH / 2);
+          ctx.fill();
+          ctx.restore();
+          drawLabel(tRef.current.sprintEdgeBadge, scx, scy - full - badgeH * 0.3, Math.max(10, badgeH * 0.58), '#111827', 1);
+        }
         const hint = tRef.current.controlHints[c.id] ?? c.hint;
         if (hint && editingRef.current) {
           drawLabel(hint, scx, scy + full * 0.08, full * 0.16, '#D5DEE8', alpha * 0.8);
@@ -374,6 +394,9 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
           drawGear(cx, cy, r * 0.5, alpha);
         } else if (small) {
           drawMenuIcon(cx, cy, r * 0.34, c.mask === XINPUT.START, alpha);
+        } else if (c.id === 'onetwo') {
+          drawLabel(c.label, cx, cy + r * 0.14, r * 0.44, ink, alpha);
+          drawLabel(tRef.current.controlHints.onetwo ?? c.hint, cx, cy + r + Math.max(12, r * 0.44), Math.max(10, r * 0.34), '#2ECC71', Math.max(0.85, alpha));
         } else {
           const main = c.label.length === 1 ? r * 0.86 : r * 0.58;
           const hint = tRef.current.controlHints[c.id] ?? c.hint;
@@ -393,13 +416,22 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
         ctx.save();
         ctx.setLineDash([7, 5]);
         ctx.lineWidth = c === selectedRef.current ? 3 : 2;
-        ctx.strokeStyle = c === selectedRef.current ? '#FFC107' : 'rgba(255,255,255,0.53)';
+        ctx.strokeStyle = c === selectedRef.current ? '#FFC107' : 'rgba(255,255,255,0.58)';
         ctx.beginPath();
         ctx.arc(cx, cy, full + 6, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
         if (!c.visible) {
-          drawLabel(tRef.current.hiddenBadge, cx, cy + full + 18, Math.max(11, full * 0.28), '#FFFFFF', 1);
+          const badgeText = tRef.current.hiddenBadge;
+          const badgeFont = Math.max(10, Math.min(13, full * 0.28));
+          const badgeW = Math.max(40, badgeText.length * badgeFont * 0.82);
+          const badgeH = badgeFont + 8;
+          ctx.save();
+          ctx.fillStyle = '#EF4444';
+          drawRoundedRect(ctx, cx - badgeW / 2, cy + full + 2, badgeW, badgeH, badgeH / 2);
+          ctx.fill();
+          ctx.restore();
+          drawLabel(badgeText, cx, cy + full + 2 + badgeH * 0.72, badgeFont, '#FFFFFF', 1);
         }
       }
     }
@@ -484,6 +516,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       c.knobX = 0;
       c.knobY = 0;
     }
+    edgeSprintActiveRef.current = false;
     activePointersRef.current.clear();
     dragPointerRef.current = -1;
     emitState();
@@ -501,20 +534,26 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       c.pressed = false;
       c.dpad = 0;
     }
+    let nextEdgeSprint = false;
 
     for (const [id, pt] of activePointersRef.current.entries()) {
       const stickHeld = controlsRef.current.find((c) => c.type === 'stick' && c.pointer === id);
       if (stickHeld) {
         const r = radiusOf(stickHeld, h);
-        let kx = clamp((pt.x - stickHeld.originX) / r, -1, 1);
-        let ky = clamp((pt.y - stickHeld.originY) / r, -1, 1);
-        const len = Math.hypot(kx, ky);
-        if (len > 1) {
-          kx /= len;
-          ky /= len;
+        const rawDx = (pt.x - stickHeld.originX) / r;
+        const rawDy = (pt.y - stickHeld.originY) / r;
+        const rawLen = Math.hypot(rawDx, rawDy);
+        let kx = rawDx;
+        let ky = rawDy;
+        if (rawLen > 1) {
+          kx /= rawLen;
+          ky /= rawLen;
         }
         stickHeld.knobX = kx;
         stickHeld.knobY = ky;
+        if (stickHeld.id === 'ls' && settingsRef.current.sprintOnEdge && rawLen >= 1.05) {
+          nextEdgeSprint = true;
+        }
         continue;
       }
       const hit = hitAny(pt.x, pt.y, false);
@@ -522,6 +561,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       if (hit.type === 'dpad') hit.dpad |= dpadBits(hit, pt.x, pt.y);
       else hit.pressed = true;
     }
+    edgeSprintActiveRef.current = nextEdgeSprint;
 
     const nextMask = controlsRef.current.reduce(
       (acc, c) => acc | (c.type === 'button' && c.pressed ? c.mask : c.type === 'dpad' ? c.dpad : 0),
@@ -562,6 +602,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       return;
     }
 
+    if (!settingsRef.current.showControls) return;
     if (hiddenRef.current) {
       onWakeFromGamepad();
       return;
@@ -596,7 +637,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       return;
     }
 
-    if (!activePointersRef.current.has(e.pointerId)) return;
+    if (!settingsRef.current.showControls || !activePointersRef.current.has(e.pointerId)) return;
     activePointersRef.current.set(e.pointerId, pt);
     syncPlayButtons();
   };
@@ -611,6 +652,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
       return;
     }
 
+    if (!settingsRef.current.showControls) return;
     const liftedHit = hitAny(pt.x, pt.y, false);
     activePointersRef.current.delete(e.pointerId);
     for (const c of controlsRef.current) {
@@ -618,6 +660,7 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
         c.pointer = -1;
         c.knobX = 0;
         c.knobY = 0;
+        if (c.id === 'ls') edgeSprintActiveRef.current = false;
       }
     }
 

@@ -101,9 +101,18 @@ public final class LauncherActivity extends Activity {
         access = button("Dar permiso para leer tus carpetas", false); access.setOnClickListener(v -> GameFiles.askAccess(this, ASK_ACCESS)); card.addView(access, params(dp(44), 6));
         folders = new LinearLayout(this); card.addView(folders, params(dp(44), 6));
         Button game = button("Carpeta del juego", false); game.setOnClickListener(v -> new FolderPicker(this, true, GameFiles.gameFolder(this), f -> { GameFiles.setGameFolder(this, f); refresh(); }).show());
-        Button mods = button("Mods", false); mods.setOnClickListener(v -> showMods());
+        Button mods = button("Mods", false); mods.setOnClickListener(v -> showMods(false));
         folders.addView(game, new LinearLayout.LayoutParams(0, -1, 1.35f));
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -1, 1f); mp.leftMargin = dp(8); folders.addView(mods, mp);
+
+        LinearLayout quick = new LinearLayout(this); card.addView(quick, params(dp(42), 6));
+        Button kontrolBtn = button("Kontrol", false);
+        GradientDrawable kBg = (GradientDrawable) kontrolBtn.getBackground();
+        kBg.setColor(0x33EC008C); kBg.setStroke(dp(1), 0x99EC008C);
+        kontrolBtn.setOnClickListener(v -> showControlsDialog());
+        Button patchBtn = button("Patch", false); patchBtn.setOnClickListener(v -> showMods(true));
+        quick.addView(kontrolBtn, new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, -1, 1f); pp.leftMargin = dp(8); quick.addView(patchBtn, pp);
 
         play = button("JUGAR", true); play.setOnClickListener(v -> launch()); left.addView(play, params(dp(56), 10));
         Button channel = button("Canal del desarrollador", false);
@@ -140,6 +149,7 @@ public final class LauncherActivity extends Activity {
         options.addView(row("Driver", GpuDrivers.describe(this), this::showDrivers));
         options.addView(row("Comprobar la GPU", probing ? "Comprobando…" : probeSummary(), () -> probe(true)));
         TextView controls = label("CONTROLES", 12, ACCENT, true); controls.setPadding(0, dp(12), 0, dp(2)); options.addView(controls);
+        options.addView(row("Kontrol", Math.round(TouchControlsView.getOpacity(this) * 100) + "%", this::showControlsDialog));
         options.addView(row("Botones táctiles", "Restablecer", () -> new AlertDialog.Builder(this).setTitle("Botones táctiles")
                 .setMessage("Vuelven a su sitio y a su tamaño. Durante el partido puedes moverlos, agrandarlos u ocultarlos con el botón ⚙ de arriba.")
                 .setPositiveButton("Restablecer", (d, w) -> TouchControlsView.forget(this)).setNegativeButton("Cancelar", null).show()));
@@ -151,18 +161,88 @@ public final class LauncherActivity extends Activity {
         if (!probing && saved.getString("gpu_report", "").isEmpty()) probe(false);
     }
 
-    // ---- Mods
-    private void showMods() {
+    // ---- Kontrol
+    private void showControlsDialog() {
+        final boolean[] show = { TouchControlsView.isShowControls(this) };
+        final boolean[] sprintEdge = { TouchControlsView.isSprintOnEdge(this) };
+        final boolean[] touchAndPad = { !TouchControlsView.isHideWithGamepad(this) };
+        final float[] opacity = { TouchControlsView.getOpacity(this) };
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(10), dp(20), dp(8));
+
+        Switch sShow = new Switch(this);
+        sShow.setText("Tampilkan tombol layar");
+        sShow.setChecked(show[0]);
+        sShow.setPadding(0, dp(8), 0, dp(8));
+        sShow.setOnCheckedChangeListener((v, on) -> show[0] = on);
+        panel.addView(sShow);
+
+        Switch sSprint = new Switch(this);
+        sSprint.setText("Lari di tepi stik\nGeser melewati tepi stik untuk lari (RB). Mati = pakai RB.");
+        sSprint.setChecked(sprintEdge[0]);
+        sSprint.setPadding(0, dp(8), 0, dp(8));
+        sSprint.setOnCheckedChangeListener((v, on) -> sprintEdge[0] = on);
+        panel.addView(sSprint);
+
+        Switch sBoth = new Switch(this);
+        sBoth.setText("Sentuh + stik bersamaan\nMati = tombol hilang saat stik dipakai.");
+        sBoth.setChecked(touchAndPad[0]);
+        sBoth.setPadding(0, dp(8), 0, dp(8));
+        sBoth.setOnCheckedChangeListener((v, on) -> touchAndPad[0] = on);
+        panel.addView(sBoth);
+
+        TextView opLabel = label("Transparansi semua tombol: " + Math.round(opacity[0] * 100) + "%", 14, Color.WHITE, false);
+        opLabel.setPadding(0, dp(10), 0, dp(4));
+        panel.addView(opLabel);
+
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(85);
+        bar.setProgress(Math.max(0, Math.min(85, Math.round(opacity[0] * 100) - 15)));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                int pct = progress + 15;
+                opacity[0] = pct / 100f;
+                opLabel.setText("Transparansi semua tombol: " + pct + "%");
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        panel.addView(bar);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        new AlertDialog.Builder(this)
+                .setTitle("Kontrol")
+                .setView(scroll)
+                .setPositiveButton("Selesai", (d, w) -> {
+                    TouchControlsView.setSettings(this, show[0], sprintEdge[0], !touchAndPad[0], opacity[0]);
+                    refresh();
+                })
+                .setNeutralButton("Reset", (d, w) -> {
+                    TouchControlsView.forget(this);
+                    Toast.makeText(this, "Tata letak kontrol direset", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    // ---- Mods / Patch
+    private void showMods(boolean asPatch) {
         List<GameFiles.Mod> mods = GameFiles.mods(this); Set<String> off = GameFiles.modsOff(this);
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Mods · " + GameFiles.shortPath(GameFiles.modsFolder(this)));
-        if (mods.isEmpty()) b.setMessage("No hay mods en esta carpeta. Crea dentro una carpeta por cada mod y copia ahí sus archivos .cpk.");
+        String title = (asPatch ? "Patch · " : "Mods · ") + GameFiles.shortPath(GameFiles.modsFolder(this));
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title);
+        if (mods.isEmpty()) b.setMessage(asPatch
+                ? "Belum ada patch .cpk di folder ini. Buat satu folder per patch lalu salin file .cpk tanpa mengubah file asli game."
+                : "No hay mods en esta carpeta. Crea dentro una carpeta por cada mod y copia ahí sus archivos .cpk.");
         else {
             String[] names = new String[mods.size()]; boolean[] on = new boolean[names.length];
             for (int i = 0; i < names.length; i++) { GameFiles.Mod m = mods.get(i);
                 names[i] = m.name + "\n" + m.files + (m.files == 1 ? " archivo · " : " archivos · ") + (m.bytes >> 20) + " MB"; on[i] = !off.contains(m.name); }
             b.setMultiChoiceItems(names, on, (d, i, checked) -> GameFiles.setModOn(this, mods.get(i).name, checked));
         }
-        b.setPositiveButton("Listo", null).setNeutralButton("Elegir otra carpeta", (d, w) -> new FolderPicker(this, false, GameFiles.modsFolder(this), f -> { GameFiles.setModsFolder(this, f); refresh(); showMods(); }).show());
+        b.setPositiveButton("Listo", null).setNeutralButton("Elegir otra carpeta", (d, w) -> new FolderPicker(this, false, GameFiles.modsFolder(this), f -> { GameFiles.setModsFolder(this, f); refresh(); showMods(asPatch); }).show());
         if (!GameFiles.modsAreDefault(this)) b.setNegativeButton("La del juego", (d, w) -> GameFiles.setModsFolder(this, null));
         b.setOnDismissListener(d -> refresh()).show();
     }

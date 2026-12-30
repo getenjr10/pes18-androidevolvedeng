@@ -214,29 +214,36 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setGravity(Gravity.CENTER_HORIZONTAL);
-        bar.setPadding(dp(10), dp(6), dp(10), dp(8));
+        bar.setPadding(dp(14), dp(8), dp(14), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xE6121A22);
-        bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(1), 0x55FFFFFF);
+        bg.setColor(0xE8121822);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), 0x44FFFFFF);
         bar.setBackground(bg);
 
         TextView hint = new TextView(this);
-        hint.setText("Toca un control para elegirlo · arrástralo para moverlo · pellizca para cambiar su tamaño");
+        hint.setText("Atur kontrol · Seret untuk memindah · Cubit untuk ukuran");
         hint.setTextColor(0xCCFFFFFF);
         hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         hint.setGravity(Gravity.CENTER);
         bar.addView(hint);
 
+        bar.addView(slider("Transparansi semua kontrol", 15, 100, Math.round(controls.opacity * 100), v -> {
+            controls.opacity = v / 100f;
+            controls.invalidate();
+        }));
+        bar.addView(toggle("Lari di tepi stik (lewat tepi = lari)", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.addView(toolButton("Tamaño −", v -> controls.resizeSelected(1f / 1.12f)));
-        row.addView(toolButton("Tamaño +", v -> controls.resizeSelected(1.12f)));
-        row.addView(toolButton("Mostrar / ocultar", v -> controls.toggleSelectedVisible()));
-        row.addView(toolButton("Ajustes", v -> showSettings()));
-        row.addView(toolButton("Restablecer", v -> confirmReset()));
-        Button done = toolButton("Listo", v -> controls.setEditing(false));
-        ((GradientDrawable) done.getBackground()).setColor(0xFFD32F2F);
+        row.addView(toolButton("Ukuran −", v -> controls.resizeSelected(1f / 1.12f)));
+        row.addView(toolButton("Ukuran +", v -> controls.resizeSelected(1.12f)));
+        row.addView(toolButton("Tampil / mati", v -> controls.toggleSelectedVisible()));
+        row.addView(toolButton("Pengaturan", v -> showSettings()));
+        row.addView(toolButton("Reset", v -> confirmReset()));
+        Button done = toolButton("Selesai", v -> controls.setEditing(false));
+        ((GradientDrawable) done.getBackground()).setColor(0xFF2ECC71);
+        done.setTextColor(0xFF0B1F12);
         row.addView(done);
         bar.addView(row);
         return bar;
@@ -265,26 +272,28 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
 
     private void confirmReset() {
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Restablecer controles")
-                .setMessage("¿Volver a la posición y el tamaño originales de todos los controles?")
-                .setPositiveButton("Restablecer", (d, w) -> controls.resetLayout())
-                .setNegativeButton("Cancelar", null)
+                .setTitle("Reset kontrol")
+                .setMessage("Kembalikan posisi dan ukuran awal semua tombol kontrol?")
+                .setPositiveButton("Reset", (d, w) -> controls.resetLayout())
+                .setNegativeButton("Batal", null)
                 .show();
     }
 
     private void showSettings() {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(20), dp(8), dp(20), dp(8));
-        panel.addView(toggle("Imagen en toda la pantalla", GameOptions.get(this, GameOptions.ASPECT).equals("stretch"), on -> {
+        panel.addView(toggle("Layar penuh", GameOptions.get(this, GameOptions.ASPECT).equals("stretch"), on -> {
             GameOptions.set(this, GameOptions.ASPECT, on ? "stretch" : "fit"); NativeBridge.setOption("pes18_present_stretch", on ? "true" : "false"); }));
-        panel.addView(toggle("Contador de FPS", GameOptions.get(this, GameOptions.SHOW_FPS).equals("true"), on -> {
+        panel.addView(toggle("Penghitung FPS", GameOptions.get(this, GameOptions.SHOW_FPS).equals("true"), on -> {
             GameOptions.set(this, GameOptions.SHOW_FPS, on ? "true" : "false"); showFps(on); }));
-        panel.addView(toggle("La palanca aparece donde toques", controls.floating, on -> controls.floating = on));
-        panel.addView(toggle("Vibrar al pulsar", controls.haptics, on -> controls.haptics = on));
-        panel.addView(toggle("Ocultar los botones al usar un mando", controls.hideWithGamepad, on -> controls.hideWithGamepad = on));
-        panel.addView(slider("Opacidad de los botones", 15, 100, Math.round(controls.opacity * 100), v -> { controls.opacity = v / 100f; controls.invalidate(); }));
+        panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
+        panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
+        panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
+        panel.addView(toggle("Stik muncul di sentuhan", controls.floating, on -> controls.floating = on));
+        panel.addView(toggle("Getar saat tekan", controls.haptics, on -> controls.haptics = on));
+        panel.addView(slider("Transparansi semua tombol", 15, 100, Math.round(controls.opacity * 100), v -> { controls.opacity = v / 100f; controls.invalidate(); }));
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Ajustes").setView(scroll)
-                .setPositiveButton("Cerrar", null).setNeutralButton("Salir del juego", (d, w) -> finish())
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Pengaturan").setView(scroll)
+                .setPositiveButton("Tutup", null).setNeutralButton("Keluar", (d, w) -> finish())
                 .setOnDismissListener(d -> controls.save()).show();
     }
 

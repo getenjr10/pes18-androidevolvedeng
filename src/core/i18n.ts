@@ -1,13 +1,13 @@
 import type { OptionKey } from './gameOptions';
 
-export type UiLang = 'es' | 'en';
+export type UiLang = 'es' | 'en' | 'id';
 
 const UI_LANG_KEY = 'pes18_ui_lang';
 
 export function loadUiLang(): UiLang {
   try {
     const v = localStorage.getItem(UI_LANG_KEY);
-    return v === 'en' ? 'en' : 'es';
+    return v === 'en' || v === 'id' ? v : 'es';
   } catch {
     return 'es';
   }
@@ -149,6 +149,23 @@ export interface TranslationStrings {
   preset845Row: string;
   preset845Action: string;
   preset845Toast: string;
+  // Kontrol & Patch (PES 2018 JP style)
+  btnPatch: string;
+  btnControls: string;
+  patchModalTitle: (folder: string) => string;
+  patchHint: string;
+  patchCountLabel: (on: number, total: number) => string;
+  controlsModalTitle: string;
+  showControlsLabel: string;
+  sprintOnEdgeLabel: string;
+  sprintOnEdgeDesc: string;
+  sprintOnEdgeShortOn: string;
+  sprintOnEdgeShortOff: string;
+  touchWithGamepadLabel: string;
+  touchWithGamepadDesc: string;
+  allButtonsOpacity: string;
+  editLayoutBtn: string;
+  sprintEdgeBadge: string;
 }
 
 const ES: TranslationStrings = {
@@ -275,6 +292,7 @@ const ES: TranslationStrings = {
     b: 'CENTRO',
     x: 'TIRO',
     y: 'HUECO',
+    onetwo: 'LB+A',
     rb: 'CORRER',
     lb: 'CAMBIAR',
     rs: 'REGATE',
@@ -330,6 +348,22 @@ const ES: TranslationStrings = {
   preset845Row: 'Snapdragon 845 (1080p 60)',
   preset845Action: 'Aplicar',
   preset845Toast: 'Ajustes Snapdragon 845 aplicados: 1080p, 60 FPS, FXAA/MSAA off, Turnip y replay 60',
+  btnPatch: 'Patch',
+  btnControls: 'Controles',
+  patchModalTitle: (folder) => `Patch y Mods · ${folder}`,
+  patchHint: 'Activa o desactiva carpetas de parches .cpk sin modificar los archivos originales del juego.',
+  patchCountLabel: (on, total) => `${on}/${total} activos`,
+  controlsModalTitle: 'Controles',
+  showControlsLabel: 'Mostrar botones en pantalla',
+  sprintOnEdgeLabel: 'Correr en el borde de la palanca',
+  sprintOnEdgeDesc: 'Desliza más allá del borde para correr (RB). Dentro del borde nunca corre.',
+  sprintOnEdgeShortOn: 'Activo: borde = correr',
+  sprintOnEdgeShortOff: 'Inactivo: usa RB',
+  touchWithGamepadLabel: 'Táctil + mando a la vez',
+  touchWithGamepadDesc: 'Apagado = los botones se ocultan al usar mando y vuelven al tocar la pantalla.',
+  allButtonsOpacity: 'Transparencia de los botones',
+  editLayoutBtn: 'Editar posición',
+  sprintEdgeBadge: 'SPRINT',
 };
 
 const EN: TranslationStrings = {
@@ -456,6 +490,7 @@ const EN: TranslationStrings = {
     b: 'CROSS',
     x: 'SHOOT',
     y: 'THROUGH',
+    onetwo: 'LB+A',
     rb: 'SPRINT',
     lb: 'SWITCH',
     rs: 'DRIBBLE',
@@ -511,9 +546,225 @@ const EN: TranslationStrings = {
   preset845Row: 'Snapdragon 845 (1080p 60)',
   preset845Action: 'Apply',
   preset845Toast: 'Snapdragon 845 preset applied: 1080p, 60 FPS, FXAA/MSAA off, Turnip, replay 60',
+  btnPatch: 'Patch',
+  btnControls: 'Controls',
+  patchModalTitle: (folder) => `Patch & Mods · ${folder}`,
+  patchHint: 'Toggle .cpk patch folders on or off without modifying the original game files.',
+  patchCountLabel: (on, total) => `${on}/${total} active`,
+  controlsModalTitle: 'Controls',
+  showControlsLabel: 'Show on-screen buttons',
+  sprintOnEdgeLabel: 'Sprint at stick edge',
+  sprintOnEdgeDesc: 'Push past the stick rim and hold to sprint (RB). Inside the rim never sprints.',
+  sprintOnEdgeShortOn: 'On: past rim = sprint',
+  sprintOnEdgeShortOff: 'Off: use RB button',
+  touchWithGamepadLabel: 'Touch + controller together',
+  touchWithGamepadDesc: 'Off = buttons hide while using a controller and reappear on touch.',
+  allButtonsOpacity: 'All buttons transparency',
+  editLayoutBtn: 'Edit layout',
+  sprintEdgeBadge: 'SPRINT',
 };
 
-export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN };
+const ID: TranslationStrings = {
+  subtitle: 'Versi Xbox 360, native untuk Android',
+  foldersTitle: 'FOLDER',
+  foldersDefaultHint:
+    'Game dibaca langsung dari folder pilihan Anda; pilih folder pes18 untuk memeriksa file.',
+  gameOk: (folder, count) => `✓  Game: ${folder} (${count}/15 file)`,
+  noModsIn: (folder) => `Belum ada patch/mod di ${folder}`,
+  modsAllOff: 'Patch/Mod: semua nonaktif',
+  modOneOn: (name) => `✓  Patch/Mod: ${name}`,
+  modsManyOn: (on, total) => `✓  Patch/Mod: ${on} dari ${total} aktif`,
+  btnGameFolder: 'File game',
+  btnMods: 'Mods',
+  btnPlay: 'MAIN',
+  playTitleIncomplete: 'Buka pratinjau tombol kontrol dan argumen peluncuran',
+  playTitleReady: 'Mulai dengan pengaturan terpilih',
+  btnReport: 'Laporkan masalah',
+  btnChannel: 'Channel developer',
+  optionsTitle: 'PENGATURAN',
+  gpuTitle: 'GPU',
+  driverRow: 'Driver',
+  probeRow: 'Cek GPU',
+  probing: 'Memeriksa…',
+  controlsTitle: 'KONTROL',
+  touchButtonsRow: 'Atur tombol layar',
+  resetLabel: 'Reset',
+  physicalPadRow: 'Stik fisik',
+  autoDetected: 'Deteksi otomatis',
+  physicalPadToast:
+    'Sambungkan stik lewat USB atau Bluetooth; tombol layar menyesuaikan pengaturan Sentuh + stik.',
+  cancel: 'Batal',
+  close: 'Tutup',
+  done: 'Selesai',
+  understood: 'Mengerti',
+  reset: 'Reset',
+  chooseOtherFolder: 'Pilih folder lain',
+  gameFolderDefault: 'Folder game',
+  modsModalTitle: (folder) => `Patch & Mod · ${folder}`,
+  noModsMessagePrefix:
+    'Belum ada patch/mod di folder ini. Buat satu folder per patch lalu salin file ',
+  noModsMessageSuffix: ' ke dalamnya.',
+  fileSingular: 'file',
+  filePlural: 'file',
+  driverModalTitle: 'Driver GPU',
+  driverAuto: 'Otomatis (disarankan)',
+  driverSystem: 'Bawaan perangkat',
+  driverBundled: 'Turnip (bawaan)',
+  importZip: 'Impor ZIP',
+  deleteOne: 'Hapus satu',
+  deleteDriverTitle: 'Hapus driver impor',
+  gpuModalTitle: 'GPU',
+  gpuOkSuffix: 'Pemeriksaan GPU browser selesai.',
+  gpuBcLabel: 'Tekstur BC (S3TC/BPTC):',
+  gpuBcNo: 'Tidak (dekompresi CPU)',
+  gpuAstcLabel: 'Tekstur ASTC:',
+  gpuMaxTexLabel: 'Ukuran maks. tekstur:',
+  yes: 'Ya',
+  no: 'Tidak',
+  gpuErrorPrefix: 'Tidak bisa memeriksa GPU:',
+  gpuUnchecked: 'Belum dicek',
+  gpuNotWorking: '✗  Tidak berfungsi',
+  gpuNotCheckedDesc: 'GPU belum dicek',
+  browserThreads: (cores) => `Browser · ${cores} thread`,
+  browserLabel: 'Browser',
+  ramUnit: 'GB RAM',
+  noWebGl: 'WebGL tidak tersedia',
+  noWebGlError: 'Browser ini tidak mendukung WebGL untuk memeriksa GPU',
+  noNativeVulkan: 'tanpa Vulkan native',
+  touchModalTitle: 'Reset tata letak kontrol',
+  touchModalBody:
+    'Semua tombol kembali ke posisi dan ukuran awal. Saat bermain Anda dapat memindah, memperbesar, atau menyembunyikannya lewat tombol ⚙ di atas.',
+  touchResetToast: 'Tata letak kontrol direset',
+  reportModalTitle: 'Laporkan masalah di GitHub',
+  reportModalBody1:
+    'GitHub akan terbuka dengan data perangkat dan pengaturan Anda terisi otomatis. Jelaskan masalah yang terjadi lalu kirim.',
+  reportModalBody2: 'Laporan bersifat publik dan tidak menyertakan file game atau save.',
+  shareFile: 'Unduh laporan',
+  openGitHub: 'Buka GitHub',
+  copiedLog: 'Log disalin',
+  copyFailed: 'Gagal menyalin log',
+  folderVerifiedToast: (folder) => `Folder terverifikasi: ${folder}`,
+  modsLoadedToast: (folder) => `Patch/mod dimuat dari ${folder}`,
+  driverInstalledToast: (name) => `Driver terpasang: ${name}`,
+  driverImportErrorToast: (err) => `Gagal impor: ${err}`,
+  driverDeletedToast: (name) => `Driver dihapus: ${name}`,
+  driverZipInvalid: 'Pilih file .zip format adrenotools.',
+  folderMissingPrompt: 'Pilih folder pes18 untuk memeriksa default.xex dan file .cpk.',
+  folderNoXex: (folder) => `Tidak ditemukan default.xex di ${folder}.`,
+  folderWrongXex: (actual, expected) =>
+    `default.xex tidak cocok dengan versi yang didukung (${actual} byte, seharusnya ${expected}).`,
+  folderMissingFiles: (shown, extra) =>
+    `File kurang: ${shown}${extra > 0 ? ` dan ${extra} lainnya` : ''}.`,
+  driverAutoPrefix: 'Otomatis · ',
+  driverPhoneName: 'bawaan perangkat',
+  webEnvTag: 'Mode web · tanpa binary ARM64',
+  webEnvDescPrefix: 'Binary hasil rekompilasi (',
+  webEnvDescMiddle: ' / ',
+  webEnvDescSuffix:
+    ') dan renderer Vulkan hanya berjalan di Android ARM64. Di sini Anda bisa mengatur kontrol layar, transparansi, lari di tepi stik, dan patch.',
+  stretchLabel: 'Layar penuh',
+  fitLabel: '16:9 asli',
+  gamepadConnected: 'Stik terhubung',
+  backToLauncher: 'Kembali ke beranda',
+  editorHint: 'Seret tombol untuk memindah · ketuk untuk memilih',
+  editorSelected: 'dipilih',
+  sizeMinus: 'Ukuran −',
+  sizePlus: 'Ukuran +',
+  toggleVisible: 'Tampil / mati',
+  settings: 'Pengaturan',
+  resetControlsTitle: 'Reset kontrol',
+  resetControlsBody: 'Kembalikan posisi dan ukuran awal semua tombol kontrol?',
+  exitGame: 'Keluar',
+  fpsCounter: 'Penghitung FPS',
+  floatingStick: 'Stik muncul di sentuhan',
+  haptics: 'Getar saat tekan',
+  hideWithGamepad: 'Sembunyikan tombol saat pakai stik',
+  buttonOpacity: 'Transparansi semua kontrol',
+  launchArgsTitle: 'Argumen peluncuran (libmain.so)',
+  hiddenBadge: 'MATI',
+  controlHints: {
+    ls: 'GERAK',
+    a: 'UMPAN',
+    b: 'JAUH',
+    x: 'TEMBAK',
+    y: 'TEROBOS',
+    onetwo: 'LB+A',
+    rb: 'LARI',
+    lb: 'GANTI',
+    rs: 'DRIBBLE',
+  },
+  reportWhatHappened: 'Apa yang terjadi',
+  reportWhatDoing: 'Apa yang sedang dilakukan',
+  reportDevice: 'Perangkat',
+  reportErrorLines: 'Baris error',
+  reportNoErrors: '(tidak ada — mode web tanpa binary ARM64)',
+  reportComplete: 'lengkap',
+  reportOffSuffix: ' (nonaktif)',
+  reportNone: '(tidak ada)',
+  reportFullLogSummary: 'Log lengkap',
+  optionTitles: {
+    language: 'Bahasa game',
+    resolution: 'Resolusi',
+    fps: 'Target FPS',
+    replay_fps: 'FPS replay gol',
+    aspect: 'Rasio layar',
+    msaa: 'Anti-aliasing ekstra',
+    fxaa: 'FXAA bawaan',
+    cores: 'Inti performa',
+    show_fps: 'Penghitung FPS',
+    log: 'Logging',
+  },
+  optionLabels: {
+    language: [
+      'Otomatis',
+      'Spanyol LATAM · dengan mod',
+      'Inggris',
+      'Jerman',
+      'Prancis',
+      'Italia',
+    ],
+    resolution: [
+      'Otomatis',
+      '360p · paling ringan',
+      '480p · ringan',
+      '540p',
+      '720p · asli',
+      '1080p · paling tajam',
+    ],
+    fps: ['Hingga 60', '30 · hemat baterai & adem'],
+    replay_fps: ['60 · tanpa drop replay', 'Otomatis 60/30', '30 · GPU ringan'],
+    aspect: ['16:9 asli', 'Layar penuh'],
+    msaa: ['Mati', 'MSAA 2x', 'MSAA 4x'],
+    fxaa: ['FXAA seperti konsol', 'Mati · lebih cepat'],
+    cores: ['Hanya core cepat', 'Biar Android atur'],
+    show_fps: ['Sembunyi', 'Tampil'],
+    log: ['Normal', 'Detail', 'Mati'],
+  },
+  uiLangLabel: 'Bahasa antarmuka',
+  preset845Row: 'Snapdragon 845 (1080p 60)',
+  preset845Action: 'Terapkan',
+  preset845Toast: 'Preset Snapdragon 845 aktif: 1080p, 60 FPS, FXAA/MSAA mati, Turnip, replay 60',
+  btnPatch: 'Patch',
+  btnControls: 'Kontrol',
+  patchModalTitle: (folder) => `Patch · ${folder}`,
+  patchHint: 'Aktifkan atau matikan folder patch .cpk tanpa mengubah file asli game.',
+  patchCountLabel: (on, total) => `${on}/${total} aktif`,
+  controlsModalTitle: 'Kontrol',
+  showControlsLabel: 'Tampilkan tombol layar',
+  sprintOnEdgeLabel: 'Lari di tepi stik',
+  sprintOnEdgeDesc:
+    'Geser melewati tepi stik dan tahan untuk lari (di dalam tepi tidak pernah lari, jadi menu tidak melompat). Mati = pakai tombol RB.',
+  sprintOnEdgeShortOn: 'Nyala: lewat tepi = lari',
+  sprintOnEdgeShortOff: 'Mati: pakai RB',
+  touchWithGamepadLabel: 'Sentuh + stik bersamaan',
+  touchWithGamepadDesc:
+    'Mati = tombol hilang saat stik dipakai dan muncul lagi saat layar disentuh.',
+  allButtonsOpacity: 'Transparansi semua tombol',
+  editLayoutBtn: 'Atur kontrol',
+  sprintEdgeBadge: 'LARI',
+};
+
+export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN, id: ID };
 
 export function getStrings(lang: UiLang): TranslationStrings {
   return I18N[lang];

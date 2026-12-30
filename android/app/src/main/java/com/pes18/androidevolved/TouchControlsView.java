@@ -99,7 +99,9 @@ public final class TouchControlsView extends View {
     private Host host;
 
     // Settings.
-    float opacity = 0.75f;
+    boolean showControls = true;
+    boolean sprintOnEdge = true;
+    float opacity = 0.52f;
     boolean haptics = true;
     boolean floating = true;        // la palanca aparece donde cae el pulgar
     boolean hideWithGamepad = true;
@@ -107,6 +109,7 @@ public final class TouchControlsView extends View {
     // State.
     private boolean editing;
     private boolean hiddenByGamepad;
+    private boolean edgeSprintActive;
     private Control selected;
     private float dragDX, dragDY;
     private float pinchStart, sizeAtPinch;
@@ -142,8 +145,9 @@ public final class TouchControlsView extends View {
         add(new Control("b", BUTTON, "B", "CENTRO", B, TRIGGER_NONE, 0xFFF0453F, .935f, .67f, .19f, true));
         add(new Control("x", BUTTON, "X", "TIRO", X, TRIGGER_NONE, 0xFF3D9BFF, .775f, .67f, .19f, true));
         add(new Control("y", BUTTON, "Y", "HUECO", Y, TRIGGER_NONE, 0xFFFFC23C, .855f, .50f, .19f, true));
+        add(new Control("onetwo", BUTTON, "1-2", "LB+A", LB | A, TRIGGER_NONE, 0xFF2ECC71, .94f, .39f, .13f, true));
         add(new Control("rb", BUTTON, "RB", "CORRER", RB, TRIGGER_NONE, grey, .70f, .87f, .18f, true));
-        add(new Control("rt", TRIGGER, "RT", "", 0, TRIGGER_RIGHT, grey, .93f, .26f, .15f, true));
+        add(new Control("rt", TRIGGER, "RT", "", 0, TRIGGER_RIGHT, grey, .93f, .23f, .14f, true));
         add(new Control("lb", BUTTON, "LB", "CAMBIAR", LB, TRIGGER_NONE, grey, .07f, .26f, .15f, true));
         add(new Control("lt", TRIGGER, "LT", "", 0, TRIGGER_LEFT, grey, .17f, .26f, .15f, true));
         add(new Control("back", BUTTON, "BACK", "", BACK, TRIGGER_NONE, grey, .40f, .08f, .10f, true));
@@ -160,7 +164,9 @@ public final class TouchControlsView extends View {
     }
 
     private void load() {
-        opacity = prefs.getFloat("opacity", opacity);
+        showControls = prefs.getBoolean("show_controls", showControls);
+        sprintOnEdge = prefs.getBoolean("sprint_on_edge", sprintOnEdge);
+        opacity = clamp(prefs.getFloat("opacity", opacity), .15f, 1f);
         haptics = prefs.getBoolean("haptics", haptics);
         floating = prefs.getBoolean("floating", floating);
         hideWithGamepad = prefs.getBoolean("hide_with_gamepad", hideWithGamepad);
@@ -197,6 +203,8 @@ public final class TouchControlsView extends View {
         }
         prefs.edit()
                 .putString("layout", all.toString())
+                .putBoolean("show_controls", showControls)
+                .putBoolean("sprint_on_edge", sprintOnEdge)
                 .putFloat("opacity", opacity)
                 .putBoolean("haptics", haptics)
                 .putBoolean("floating", floating)
@@ -204,9 +212,38 @@ public final class TouchControlsView extends View {
                 .apply();
     }
 
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    static boolean isShowControls(Context c) {
+        return prefs(c).getBoolean("show_controls", true);
+    }
+
+    static boolean isSprintOnEdge(Context c) {
+        return prefs(c).getBoolean("sprint_on_edge", true);
+    }
+
+    static boolean isHideWithGamepad(Context c) {
+        return prefs(c).getBoolean("hide_with_gamepad", true);
+    }
+
+    static float getOpacity(Context c) {
+        return clamp(prefs(c).getFloat("opacity", 0.52f), .15f, 1f);
+    }
+
+    static void setSettings(Context c, boolean showControls, boolean sprintOnEdge, boolean hideWithGamepad, float opacity) {
+        prefs(c).edit()
+                .putBoolean("show_controls", showControls)
+                .putBoolean("sprint_on_edge", sprintOnEdge)
+                .putBoolean("hide_with_gamepad", hideWithGamepad)
+                .putFloat("opacity", clamp(opacity, .15f, 1f))
+                .apply();
+    }
+
     /** Desde el lanzador: los botones vuelven a su sitio la proxima vez. */
     static void forget(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("layout").commit();
+        prefs(c).edit().remove("layout").commit();
     }
 
     void resetLayout() {
@@ -284,6 +321,9 @@ public final class TouchControlsView extends View {
         if (editing) {
             return editTouch(event);
         }
+        if (!showControls) {
+            return false;
+        }
         if (hiddenByGamepad) {
             // A touch brings the pad back.
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -300,6 +340,7 @@ public final class TouchControlsView extends View {
         final int liftedIndex = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
                 ? event.getActionIndex() : -1;
         final int buttonsBefore = buttonState();
+        boolean nextEdgeSprint = false;
 
         // Sticks hold on to the finger that grabbed them.
         for (Control c : controls) {
@@ -313,14 +354,16 @@ public final class TouchControlsView extends View {
                 continue;
             }
             float radius = radius(c);
-            c.knobX = clamp((event.getX(index) - c.originX) / radius, -1f, 1f);
-            c.knobY = clamp((event.getY(index) - c.originY) / radius, -1f, 1f);
-            float length = (float) Math.hypot(c.knobX, c.knobY);
-            if (length > 1f) {
-                c.knobX /= length;
-                c.knobY /= length;
+            float rawDx = (event.getX(index) - c.originX) / radius;
+            float rawDy = (event.getY(index) - c.originY) / radius;
+            float rawLen = (float) Math.hypot(rawDx, rawDy);
+            c.knobX = rawLen > 1f ? rawDx / rawLen : rawDx;
+            c.knobY = rawLen > 1f ? rawDy / rawLen : rawDy;
+            if (c.id.equals("ls") && sprintOnEdge && rawLen >= 1.05f) {
+                nextEdgeSprint = true;
             }
         }
+        edgeSprintActive = nextEdgeSprint;
         // A new finger on a stick grabs it; the stick centres itself under the finger.
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             int index = event.getActionIndex();
@@ -482,6 +525,7 @@ public final class TouchControlsView extends View {
             c.pointer = -1;
             c.knobX = c.knobY = 0f;
         }
+        edgeSprintActive = false;
         send();
         invalidate();
     }
@@ -495,12 +539,15 @@ public final class TouchControlsView extends View {
                 buttons |= c.dpad;
             }
         }
+        if (edgeSprintActive) {
+            buttons |= RB;
+        }
         return buttons;
     }
 
     /** Sends the pad to the game if it changed, and redraws. */
     private void send() {
-        boolean active = !editing && !hiddenByGamepad;
+        boolean active = !editing && !hiddenByGamepad && showControls;
         int buttons = active ? buttonState() : 0;
         int lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
         if (active) {
@@ -545,27 +592,35 @@ public final class TouchControlsView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (hiddenByGamepad && !editing) {
+        if ((!showControls || hiddenByGamepad) && !editing) {
             return;
         }
         if (editing) {
-            canvas.drawColor(0x66000000);
+            canvas.drawColor(0x70000000);
         }
         for (Control c : controls) {
             if (!c.visible && !editing) {
                 continue;
             }
-            float alpha = c.visible ? (editing ? 1f : opacity) : .35f;
+            float alpha = c.visible ? (editing ? Math.max(.25f, opacity) : opacity) : .35f;
             drawControl(canvas, c, alpha);
             if (editing) {
                 float cx = c.x * getWidth(), cy = c.y * getHeight();
                 dashed.setStrokeWidth(3f);
-                dashed.setColor(c == selected ? 0xFFFFC107 : 0x88FFFFFF);
+                dashed.setColor(c == selected ? 0xFFFFC107 : 0x99FFFFFF);
                 canvas.drawCircle(cx, cy, radius(c) + 8f, dashed);
                 if (!c.visible) {
+                    float fontSize = Math.max(20f, Math.min(28f, radius(c) * .28f));
+                    float badgeW = Math.max(78f, fontSize * 3.4f);
+                    float badgeH = fontSize + 14f;
+                    float top = cy + radius(c) + 4f;
+                    fill.setShader(null);
+                    fill.setColor(0xFFEF4444);
+                    rect.set(cx - badgeW * .5f, top, cx + badgeW * .5f, top + badgeH);
+                    canvas.drawRoundRect(rect, badgeH * .5f, badgeH * .5f, fill);
                     text.setColor(0xFFFFFFFF);
-                    text.setTextSize(Math.max(22f, radius(c) * .28f));
-                    canvas.drawText("OCULTO", cx, cy + radius(c) + text.getTextSize() + 6f, text);
+                    text.setTextSize(fontSize);
+                    canvas.drawText("MATI", cx, top + badgeH * .72f, text);
                 }
             }
         }
@@ -636,6 +691,11 @@ public final class TouchControlsView extends View {
         final int ink = c.pressed || !face ? 0xFFFFFFFF : mix(c.color, 0xFFFFFFFF, .35f);
         if (c.type == MENU) { drawGear(canvas, cx, cy, r * .5f, a); return; }
         if (small) { drawMenuIcon(canvas, cx, cy, r * .34f, c.mask == START, a); return; }
+        if (c.id.equals("onetwo")) {
+            label(canvas, c.label, cx, cy + r * .14f, r * .44f, ink, a);
+            label(canvas, c.hint, cx, cy + r + Math.max(20f, r * .44f), Math.max(16f, r * .34f), 0xFF2ECC71, Math.max(220, a));
+            return;
+        }
         final float main = c.label.length() == 1 ? r * .86f : r * .58f;
         if (c.hint.isEmpty()) {
             label(canvas, c.label, cx, cy + main * .36f, main, ink, a);
@@ -650,9 +710,14 @@ public final class TouchControlsView extends View {
 
     private void drawStick(Canvas canvas, Control c, float x, float y, float r, int a) {
         final boolean held = c.pointer >= 0;
+        final boolean sprintGlow = c.id.equals("ls") && edgeSprintActive && !editing;
         final float cx = held ? c.originX : x, cy = held ? c.originY : y, knobR = r * .43f;
         shape(canvas, cx, cy, r, 1f, well, a);
-        ring(canvas, cx, cy, r, 1f, Math.max(2f, r * .018f), LIGHT, a * 120 / 255);
+        if (sprintGlow) {
+            ring(canvas, cx, cy, r * 1.04f, 1f, Math.max(4f, r * .032f), 0xFFA3E635, 245);
+        } else {
+            ring(canvas, cx, cy, r, 1f, Math.max(2f, r * .018f), LIGHT, a * 120 / 255);
+        }
         // Cuatro marcas en el aro; se enciende la del lado hacia el que se mueve.
         for (int i = 0; i < 4; i++) {
             float dx = i == 1 ? 1f : i == 3 ? -1f : 0f, dy = i == 0 ? -1f : i == 2 ? 1f : 0f;
@@ -660,11 +725,22 @@ public final class TouchControlsView extends View {
             drawArrow(canvas, cx + dx * r * .83f, cy + dy * r * .83f, r * .15f, i * 90f, on, a * (on ? 255 : 150) / 255);
         }
         final float kx = cx + c.knobX * (r - knobR), ky = cy + c.knobY * (r - knobR);
-        if (held) shape(canvas, kx, ky, knobR * 1.35f, 1f, glow(ACCENT), a);
-        shape(canvas, kx, ky, knobR, 1f, held ? solid(ACCENT) : glass, a);
+        if (held) shape(canvas, kx, ky, knobR * 1.35f, 1f, glow(sprintGlow ? 0xFFA3E635 : ACCENT), a);
+        shape(canvas, kx, ky, knobR, 1f, held ? solid(sprintGlow ? 0xFF65A30D : ACCENT) : glass, a);
         shape(canvas, kx, ky, knobR * .92f, .92f, shine, a * 110 / 255);
-        ring(canvas, kx, ky, knobR, 1f, Math.max(2f, knobR * .045f), LIGHT, a * 170 / 255);
+        ring(canvas, kx, ky, knobR, 1f, Math.max(2f, knobR * .045f), sprintGlow ? 0xFFECFCCB : LIGHT, a * 195 / 255);
         ring(canvas, kx, ky, knobR * .62f, 1f, Math.max(1.5f, knobR * .03f), LIGHT, a * 70 / 255);
+        if (sprintGlow) {
+            float fontSize = Math.max(18f, r * .18f);
+            float badgeW = Math.max(76f, r * .54f);
+            float badgeH = fontSize + 12f;
+            float top = cy - r - badgeH - 8f;
+            fill.setShader(null);
+            fill.setColor(0xFFA3E635);
+            rect.set(cx - badgeW * .5f, top, cx + badgeW * .5f, top + badgeH);
+            canvas.drawRoundRect(rect, badgeH * .5f, badgeH * .5f, fill);
+            label(canvas, "LARI", cx, top + badgeH * .72f, fontSize, 0xFF111827, 255);
+        }
     }
 
     private void drawDpad(Canvas canvas, Control c, float cx, float cy, float r, int a) {

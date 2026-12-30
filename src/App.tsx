@@ -42,7 +42,12 @@ import {
   type ScannedGameFolder,
 } from './core/gameFiles';
 import { DEVELOPER_CHANNEL_URL, buildIssueReport } from './core/diagnostics';
-import { forgetTouchLayout } from './core/touchControls';
+import {
+  forgetTouchLayout,
+  loadTouchSettings,
+  saveTouchSettings,
+  type TouchSettings,
+} from './core/touchControls';
 import { getStrings, loadUiLang, saveUiLang, type UiLang } from './core/i18n';
 import { Modal } from './components/Modal';
 import { GameView } from './components/GameView';
@@ -51,6 +56,8 @@ type ActiveModal =
   | { kind: 'none' }
   | { kind: 'option'; option: GameOptionDef }
   | { kind: 'mods' }
+  | { kind: 'patch' }
+  | { kind: 'controls' }
   | { kind: 'drivers' }
   | { kind: 'deleteDriver' }
   | { kind: 'gpuResult'; text: string }
@@ -74,7 +81,17 @@ export function App() {
 
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const [playing, setPlaying] = useState(false);
+  const [openEditorDirectly, setOpenEditorDirectly] = useState(false);
+  const [touchSettings, setTouchSettings] = useState<TouchSettings>(() => loadTouchSettings());
   const [toast, setToast] = useState<string | null>(null);
+
+  const updateTouchSetting = <K extends keyof TouchSettings>(key: K, value: TouchSettings[K]) => {
+    setTouchSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      saveTouchSettings(next);
+      return next;
+    });
+  };
 
   const gameDirInputRef = useRef<HTMLInputElement | null>(null);
   const modsDirInputRef = useRef<HTMLInputElement | null>(null);
@@ -390,7 +407,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => changeUiLang('es')}
-                className={`px-2.5 py-1.5 cursor-pointer transition-colors ${
+                className={`px-2 py-1.5 cursor-pointer transition-colors ${
                   uiLang === 'es' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
                 }`}
               >
@@ -399,11 +416,20 @@ export function App() {
               <button
                 type="button"
                 onClick={() => changeUiLang('en')}
-                className={`px-2.5 py-1.5 cursor-pointer transition-colors ${
+                className={`px-2 py-1.5 cursor-pointer transition-colors ${
                   uiLang === 'en' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
                 }`}
               >
                 EN
+              </button>
+              <button
+                type="button"
+                onClick={() => changeUiLang('id')}
+                className={`px-2 py-1.5 cursor-pointer transition-colors ${
+                  uiLang === 'id' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
+                }`}
+              >
+                ID
               </button>
             </div>
           </div>
@@ -443,12 +469,38 @@ export function App() {
                 {t.btnMods}
               </button>
             </div>
+            {/* Quick PES 2018 JP–style Kontrol & Patch buttons */}
+            <div className="mt-2 flex h-[42px] gap-2">
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'controls' })}
+                className="pes-btn flex-1 flex items-center justify-center gap-2 border-[#EC008C]/55 bg-[#EC008C]/15 px-3 text-[14px] font-bold text-white hover:bg-[#EC008C]/25 cursor-pointer"
+              >
+                <span className="h-2.5 w-2.5 rounded-full bg-[#EC008C]" />
+                {t.btnControls}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'patch' })}
+                className="pes-btn flex-1 flex items-center justify-center gap-2 px-3 text-[14px] font-bold text-white cursor-pointer"
+              >
+                <span>{t.btnPatch}</span>
+                {effectiveMods.length > 0 && (
+                  <span className="rounded-md bg-[#EC008C]/25 px-1.5 py-0.5 text-[11px] font-bold text-[#FF8AD4]">
+                    {activeModsCount}/{effectiveMods.length}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Primary PLAY button */}
           <button
             type="button"
-            onClick={() => setPlaying(true)}
+            onClick={() => {
+              setOpenEditorDirectly(false);
+              setPlaying(true);
+            }}
             className="pes-btn-primary mt-2.5 h-[56px] w-full text-[22px] font-bold text-white cursor-pointer"
             title={folderProblem ? t.playTitleIncomplete : t.playTitleReady}
           >
@@ -540,6 +592,16 @@ export function App() {
               <div className="pt-3 pb-0.5 text-[12px] font-bold tracking-wide text-[#FF3B30]">{t.controlsTitle}</div>
               <button
                 type="button"
+                onClick={() => setModal({ kind: 'controls' })}
+                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
+              >
+                <span className="text-[14px] text-white">{t.btnControls}</span>
+                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
+                  {Math.round(touchSettings.opacity * 100)}%  ›
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setModal({ kind: 'resetControls' })}
                 className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
               >
@@ -608,9 +670,13 @@ export function App() {
         </Modal>
       )}
 
-      {modal.kind === 'mods' && (
+      {(modal.kind === 'mods' || modal.kind === 'patch') && (
         <Modal
-          title={t.modsModalTitle(effectiveModsFolder)}
+          title={
+            modal.kind === 'patch'
+              ? t.patchModalTitle(effectiveModsFolder)
+              : t.modsModalTitle(effectiveModsFolder)
+          }
           onClose={() => setModal({ kind: 'none' })}
           footer={
             <>
@@ -644,6 +710,14 @@ export function App() {
             </>
           }
         >
+          {modal.kind === 'patch' && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/75">
+              <span>{t.patchHint}</span>
+              <span className="shrink-0 font-bold text-[#FF8AD4]">
+                {t.patchCountLabel(activeModsCount, effectiveMods.length)}
+              </span>
+            </div>
+          )}
           {effectiveMods.length === 0 ? (
             <p className="text-white/80 leading-relaxed">
               {t.noModsMessagePrefix}
@@ -670,13 +744,145 @@ export function App() {
                       type="checkbox"
                       checked={enabled}
                       onChange={(e) => toggleMod(m.name, e.target.checked)}
-                      className="h-4 w-4 accent-[#FF3B30]"
+                      className="h-4 w-4 accent-[#EC008C]"
                     />
                   </label>
                 );
               })}
             </div>
           )}
+        </Modal>
+      )}
+
+      {modal.kind === 'controls' && (
+        <Modal
+          title={t.controlsModalTitle}
+          onClose={() => setModal({ kind: 'none' })}
+          maxWidthClass="max-w-lg"
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'resetControls' })}
+                className="mr-auto rounded-lg px-3 py-1.5 text-sm text-[#FF8A80] hover:bg-white/10 cursor-pointer"
+              >
+                {t.reset}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setModal({ kind: 'none' });
+                  setOpenEditorDirectly(true);
+                  setPlaying(true);
+                }}
+                className="rounded-lg bg-[#2ECC71] px-4 py-1.5 text-sm font-bold text-[#0b1f12] hover:brightness-110 cursor-pointer"
+              >
+                {t.editLayoutBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'none' })}
+                className="rounded-lg bg-white/15 px-4 py-1.5 text-sm font-bold text-white hover:bg-white/25 cursor-pointer"
+              >
+                {t.done}
+              </button>
+            </>
+          }
+        >
+          <div className="divide-y divide-white/10">
+            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+              <span className="text-[15px] font-medium text-white">{t.showControlsLabel}</span>
+              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={touchSettings.showControls}
+                  onChange={(e) => updateTouchSetting('showControls', e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
+                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[15px] font-medium text-white">{t.sprintOnEdgeLabel}</div>
+                <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.sprintOnEdgeDesc}</p>
+              </div>
+              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={touchSettings.sprintOnEdge}
+                  onChange={(e) => updateTouchSetting('sprintOnEdge', e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
+                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[15px] font-medium text-white">{t.touchWithGamepadLabel}</div>
+                <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.touchWithGamepadDesc}</p>
+              </div>
+              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={!touchSettings.hideWithGamepad}
+                  onChange={(e) => updateTouchSetting('hideWithGamepad', !e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
+                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+
+            <div className="py-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[15px] font-medium text-white">{t.allButtonsOpacity}</span>
+                <span className="text-[14px] font-bold text-[#FF6EC7]">
+                  {Math.round(touchSettings.opacity * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={15}
+                max={100}
+                value={Math.round(touchSettings.opacity * 100)}
+                onChange={(e) => updateTouchSetting('opacity', Number(e.target.value) / 100)}
+                className="w-full accent-[#EC008C] cursor-pointer"
+              />
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+              <span className="text-[14px] text-white/90">{t.floatingStick}</span>
+              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={touchSettings.floating}
+                  onChange={(e) => updateTouchSetting('floating', e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
+                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+              <span className="text-[14px] text-white/90">{t.haptics}</span>
+              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                <input
+                  type="checkbox"
+                  checked={touchSettings.haptics}
+                  onChange={(e) => updateTouchSetting('haptics', e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
+                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+              </span>
+            </label>
+          </div>
         </Modal>
       )}
 
@@ -871,10 +1077,15 @@ export function App() {
           targetFps={getOptionValue(prefs, OPTION_KEYS.FPS)}
           initialStretch={getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}
           initialShowFps={getOptionValue(prefs, OPTION_KEYS.SHOW_FPS) === 'true'}
+          initialEditing={openEditorDirectly}
           uiLang={uiLang}
           onChangeStretch={(on) => setOption(OPTION_KEYS.ASPECT, on ? 'stretch' : 'fit')}
           onChangeShowFps={(on) => setOption(OPTION_KEYS.SHOW_FPS, on ? 'true' : 'false')}
-          onExit={() => setPlaying(false)}
+          onTouchSettingsChanged={setTouchSettings}
+          onExit={() => {
+            setPlaying(false);
+            setOpenEditorDirectly(false);
+          }}
         />
       )}
 
