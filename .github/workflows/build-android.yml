@@ -79,13 +79,17 @@ jobs:
             mv /tmp/cmdline-extract/cmdline-tools "${SDK_ROOT}/cmdline-tools/latest"
             rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-extract
             SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+            chmod +x "${SDKMANAGER}"
           fi
 
-          chmod +x "${SDKMANAGER}"
           echo "Using sdkmanager: ${SDKMANAGER}"
+          SM_CMD=("${SDKMANAGER}")
+          if [ ! -w "${SDK_ROOT}" ] || [ ! -w "${SDK_ROOT}/licenses" ]; then
+            SM_CMD=(sudo -E "${SDKMANAGER}")
+          fi
 
           set +o pipefail
-          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
+          yes | "${SM_CMD[@]}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
           set -o pipefail
 
           PKGS=()
@@ -93,11 +97,11 @@ jobs:
           [ -d "${SDK_ROOT}/build-tools/35.0.0" ] || PKGS+=("build-tools;35.0.0")
           [ -d "${SDK_ROOT}/ndk/${NDK_VERSION}" ] || PKGS+=("ndk;${NDK_VERSION}")
           if [ ${#PKGS[@]} -gt 0 ]; then
-            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "${PKGS[@]}"
+            "${SM_CMD[@]}" --sdk_root="${SDK_ROOT}" "${PKGS[@]}"
           fi
 
           if [ ! -d "${SDK_ROOT}/cmake/${CMAKE_VERSION}" ]; then
-            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "cmake;${CMAKE_VERSION}" || echo "::warning::SDK cmake;${CMAKE_VERSION} unavailable; using runner CMake ($(cmake --version | head -n 1))."
+            "${SM_CMD[@]}" --sdk_root="${SDK_ROOT}" "cmake;${CMAKE_VERSION}" || echo "::warning::SDK cmake;${CMAKE_VERSION} unavailable; using runner CMake ($(cmake --version | head -n 1))."
           fi
 
           echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
