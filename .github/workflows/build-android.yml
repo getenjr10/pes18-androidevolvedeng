@@ -230,19 +230,159 @@ jobs:
           if [ -z "${REXGLUE}" ]; then
             echo "Building host rexglue codegen tool from sdk/..."
             HOST_EXTRA_ARGS=()
-            if [ ! -f "sdk/thirdparty/FFmpeg/libavutil/avconfig.h" ]; then
-              EXISTING_AVCFG="$(find sdk/thirdparty/FFmpeg -name avconfig.h 2>/dev/null | head -n 1 || true)"
-              FFMPEG_COMPAT="$(pwd)/out/host-sdk/ffmpeg-compat"
-              mkdir -p "${FFMPEG_COMPAT}/libavutil"
+            FFMPEG_DIR="sdk/thirdparty/FFmpeg"
+            FFMPEG_COMPAT="$(pwd)/out/host-sdk/ffmpeg-compat"
+            mkdir -p "${FFMPEG_COMPAT}/libavutil"
+            NEED_COMPAT=false
+
+            echo "Existing FFmpeg config headers:"
+            find "${FFMPEG_DIR}" -maxdepth 3 -iname '*config*' 2>/dev/null | head -n 30 || true
+
+            if [ ! -f "${FFMPEG_DIR}/libavutil/avconfig.h" ]; then
+              NEED_COMPAT=true
+              EXISTING_AVCFG="$(find "${FFMPEG_DIR}" -name avconfig.h 2>/dev/null | head -n 1 || true)"
               if [ -n "${EXISTING_AVCFG}" ]; then
                 echo "Reusing existing avconfig.h: ${EXISTING_AVCFG}"
                 cp -f "${EXISTING_AVCFG}" "${FFMPEG_COMPAT}/libavutil/avconfig.h"
               else
-                echo "Generating standard little-endian libavutil/avconfig.h in ${FFMPEG_COMPAT}..."
+                echo "Generating standard little-endian libavutil/avconfig.h..."
                 printf '#ifndef AVUTIL_AVCONFIG_H\n#define AVUTIL_AVCONFIG_H\n#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 1\n#endif\n' > "${FFMPEG_COMPAT}/libavutil/avconfig.h"
               fi
+            fi
+
+            if [ ! -f "${FFMPEG_DIR}/config.h" ]; then
+              NEED_COMPAT=true
+              EXISTING_CFG="$(find "${FFMPEG_DIR}" -maxdepth 3 \( -name 'config.h' -o -name 'config_linux*.h' -o -name 'config_x86*.h' \) 2>/dev/null | head -n 1 || true)"
+              if [ -n "${EXISTING_CFG}" ]; then
+                echo "Reusing existing config.h: ${EXISTING_CFG}"
+                cp -f "${EXISTING_CFG}" "${FFMPEG_COMPAT}/config.h"
+              else
+                echo "Generating minimal Linux x86_64 FFmpeg config.h for host codegen..."
+                printf '%s\n' \
+                  '#ifndef FFMPEG_CONFIG_H' \
+                  '#define FFMPEG_CONFIG_H' \
+                  '#define FFMPEG_CONFIGURATION ""' \
+                  '#define FFMPEG_LICENSE "LGPL version 2.1 or later"' \
+                  '#define CONFIG_THIS_YEAR 2024' \
+                  '#define FFMPEG_DATADIR ""' \
+                  '#define AVCONV_DATADIR ""' \
+                  '#define CC_IDENT "clang"' \
+                  '#define av_restrict restrict' \
+                  '#define EXTERN_PREFIX ""' \
+                  '#define EXTERN_ASM' \
+                  '#define SLIBSUF ".so"' \
+                  '#define ARCH_X86 1' \
+                  '#define ARCH_X86_64 1' \
+                  '#define ARCH_AARCH64 0' \
+                  '#define ARCH_ARM 0' \
+                  '#define ARCH_PPC 0' \
+                  '#define HAVE_FAST_UNALIGNED 1' \
+                  '#define HAVE_BIGENDIAN 0' \
+                  '#define HAVE_INLINE_ASM 0' \
+                  '#define HAVE_SYMVER 0' \
+                  '#define HAVE_MMX 0' \
+                  '#define HAVE_SSE 0' \
+                  '#define HAVE_SSE2 0' \
+                  '#define HAVE_AVX 0' \
+                  '#define HAVE_THREADS 1' \
+                  '#define HAVE_PTHREADS 1' \
+                  '#define HAVE_UNISTD_H 1' \
+                  '#define HAVE_SYS_PARAM_H 1' \
+                  '#define HAVE_MALLOC_H 1' \
+                  '#define HAVE_POSIX_MEMALIGN 1' \
+                  '#define HAVE_STRERROR_R 1' \
+                  '#define HAVE_CLOCK_GETTIME 1' \
+                  '#define HAVE_GETTIMEOFDAY 1' \
+                  '#define HAVE_ISATTY 1' \
+                  '#define HAVE_MKSTEMP 1' \
+                  '#define HAVE_NANOSLEEP 1' \
+                  '#define HAVE_SCHED_GETAFFINITY 1' \
+                  '#define HAVE_MMAP 1' \
+                  '#define HAVE_SYSCONF 1' \
+                  '#define HAVE_FCNTL 1' \
+                  '#define HAVE_GETADDRINFO 1' \
+                  '#define HAVE_LIBM 1' \
+                  '#define HAVE_ATANF 1' \
+                  '#define HAVE_ATAN2F 1' \
+                  '#define HAVE_CBRT 1' \
+                  '#define HAVE_CBRTF 1' \
+                  '#define HAVE_COPYSIGN 1' \
+                  '#define HAVE_COSF 1' \
+                  '#define HAVE_ERF 1' \
+                  '#define HAVE_EXP2 1' \
+                  '#define HAVE_EXP2F 1' \
+                  '#define HAVE_EXPF 1' \
+                  '#define HAVE_HYPOT 1' \
+                  '#define HAVE_ISFINITE 1' \
+                  '#define HAVE_ISINF 1' \
+                  '#define HAVE_ISNAN 1' \
+                  '#define HAVE_LDEXPF 1' \
+                  '#define HAVE_LLRINT 1' \
+                  '#define HAVE_LLRINTF 1' \
+                  '#define HAVE_LOG2 1' \
+                  '#define HAVE_LOG2F 1' \
+                  '#define HAVE_LOG10F 1' \
+                  '#define HAVE_LRINT 1' \
+                  '#define HAVE_LRINTF 1' \
+                  '#define HAVE_POWF 1' \
+                  '#define HAVE_RINT 1' \
+                  '#define HAVE_ROUND 1' \
+                  '#define HAVE_ROUNDF 1' \
+                  '#define HAVE_SINF 1' \
+                  '#define HAVE_TRUNC 1' \
+                  '#define HAVE_TRUNCF 1' \
+                  '#define HAVE_ATOMIC_CAS_PTR 0' \
+                  '#define HAVE_MACHINE_RW_BARRIER 0' \
+                  '#define HAVE_MEMORYBARRIER 0' \
+                  '#define HAVE_INTRINSICS_NEON 0' \
+                  '#define HAVE_GMTIME_R 1' \
+                  '#define HAVE_LOCALTIME_R 1' \
+                  '#define HAVE_STRUCT_TIMESPEC 1' \
+                  '#define CONFIG_SMALL 0' \
+                  '#define CONFIG_SAFE_BITSTREAM_READER 1' \
+                  '#define CONFIG_MEMALIGN_HACK 0' \
+                  '#define CONFIG_FTRAPV 0' \
+                  '#define CONFIG_ERROR_RESILIENCE 0' \
+                  '#define CONFIG_HARDCODED_TABLES 0' \
+                  '#define CONFIG_GPL 0' \
+                  '#define CONFIG_NONFREE 0' \
+                  '#define CONFIG_VERSION3 0' \
+                  '#define CONFIG_AVUTIL 1' \
+                  '#define CONFIG_AVCODEC 1' \
+                  '#define CONFIG_SHARED 0' \
+                  '#define CONFIG_STATIC 1' \
+                  '#define CONFIG_D3D11VA 0' \
+                  '#define CONFIG_DXVA2 0' \
+                  '#define CONFIG_VAAPI 0' \
+                  '#define CONFIG_VDPAU 0' \
+                  '#define CONFIG_VIDEOTOOLBOX 0' \
+                  '#define CONFIG_CUDA 0' \
+                  '#define CONFIG_NVDEC 0' \
+                  '#define CONFIG_VULKAN 0' \
+                  '#define CONFIG_OPENCL 0' \
+                  '#endif' > "${FFMPEG_COMPAT}/config.h"
+              fi
+            fi
+
+            if [ ! -f "${FFMPEG_DIR}/config_components.h" ]; then
+              NEED_COMPAT=true
+              EXISTING_CC="$(find "${FFMPEG_DIR}" -maxdepth 3 -name 'config_components*.h' 2>/dev/null | head -n 1 || true)"
+              if [ -n "${EXISTING_CC}" ]; then
+                cp -f "${EXISTING_CC}" "${FFMPEG_COMPAT}/config_components.h"
+              else
+                printf '#ifndef FFMPEG_CONFIG_COMPONENTS_H\n#define FFMPEG_CONFIG_COMPONENTS_H\n#endif\n' > "${FFMPEG_COMPAT}/config_components.h"
+              fi
+            fi
+
+            if [ ! -f "${FFMPEG_DIR}/libavutil/ffversion.h" ]; then
+              NEED_COMPAT=true
+              printf '#ifndef AVUTIL_FFVERSION_H\n#define AVUTIL_FFVERSION_H\n#define FFMPEG_VERSION "n6.0"\n#endif\n' > "${FFMPEG_COMPAT}/libavutil/ffversion.h"
+            fi
+
+            if [ "${NEED_COMPAT}" = "true" ]; then
               HOST_EXTRA_ARGS+=("-DCMAKE_C_FLAGS=-I${FFMPEG_COMPAT}" "-DCMAKE_CXX_FLAGS=-I${FFMPEG_COMPAT}")
             fi
+
             cmake -S sdk -B out/host-sdk -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_C_COMPILER=clang \
