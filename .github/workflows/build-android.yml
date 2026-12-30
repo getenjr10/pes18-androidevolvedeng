@@ -417,12 +417,15 @@ jobs:
 
           REXGLUE="$(realpath "${REXGLUE}")"
           REXGLUE_DIR="$(dirname "${REXGLUE}")"
-          echo "Running codegen with: ${REXGLUE}"
-          (cd app && LD_LIBRARY_PATH="${REXGLUE_DIR}:${LD_LIBRARY_PATH:-}" "${REXGLUE}" codegen renut_manifest.toml)
+          mkdir -p out
+          DUMP_IMAGE="$(pwd)/out/renut_image.bin"
+          echo "Running codegen with: ${REXGLUE} (dump: ${DUMP_IMAGE})"
+          (cd app && REXGLUE_DUMP_IMAGE="${DUMP_IMAGE}" LD_LIBRARY_PATH="${REXGLUE_DIR}:${LD_LIBRARY_PATH:-}" "${REXGLUE}" codegen renut_manifest.toml)
+          ls -lh "${DUMP_IMAGE}" 2>&1 || true
 
           if [ -f "tools/post_codegen.py" ]; then
             echo "Running tools/post_codegen.py..."
-            REXSDK_DIR="$(pwd)/sdk" python3 tools/post_codegen.py
+            REXSDK_DIR="$(pwd)/sdk" REXGLUE_DUMP_IMAGE="${DUMP_IMAGE}" python3 tools/post_codegen.py
           fi
 
           ls -la app/generated | head -n 30
