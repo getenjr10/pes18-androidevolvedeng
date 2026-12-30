@@ -202,6 +202,18 @@ jobs:
             exit 1
           fi
 
+      - name: Cache host rexglue codegen binary
+        if: |
+          ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true) &&
+          steps.check.outputs.has_generated == 'false' &&
+          steps.check.outputs.has_sdk == 'true' &&
+          steps.check.outputs.has_xex == 'true'
+        uses: actions/cache@v4
+        with:
+          path: sdk/out/linux-amd64
+          key: rexglue-linux-x64-${{ hashFiles('sdk/CMakeLists.txt', 'sdk/src/rexglue/**', '.github/workflows/build-android.yml') }}
+
       - name: Generate app/generated/ from default.xex (ReXGlue codegen)
         if: |
           ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
@@ -391,7 +403,11 @@ jobs:
               -DCMAKE_CXX_COMPILER=clang++ \
               "${HOST_EXTRA_ARGS[@]}"
             cmake --build out/host-sdk --target rexglue --parallel "$(nproc)"
-            REXGLUE="$(find out/host-sdk -type f -name rexglue -executable | head -n 1 || true)"
+            if [ -x "sdk/out/linux-amd64/rexglue" ]; then
+              REXGLUE="sdk/out/linux-amd64/rexglue"
+            else
+              REXGLUE="$(find out/host-sdk sdk/out sdk -type f -name rexglue -executable 2>/dev/null | head -n 1 || true)"
+            fi
           fi
 
           if [ -z "${REXGLUE}" ]; then
@@ -400,8 +416,9 @@ jobs:
           fi
 
           REXGLUE="$(realpath "${REXGLUE}")"
+          REXGLUE_DIR="$(dirname "${REXGLUE}")"
           echo "Running codegen with: ${REXGLUE}"
-          (cd app && "${REXGLUE}" codegen renut_config.toml)
+          (cd app && LD_LIBRARY_PATH="${REXGLUE_DIR}:${LD_LIBRARY_PATH:-}" "${REXGLUE}" codegen renut_config.toml)
 
           if [ -f "tools/post_codegen.py" ]; then
             echo "Running tools/post_codegen.py..."
