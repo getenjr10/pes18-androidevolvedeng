@@ -212,7 +212,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: sdk/out/linux-amd64
-          key: rexglue-linux-x64-${{ hashFiles('sdk/CMakeLists.txt', 'sdk/src/rexglue/**', '.github/workflows/build-android.yml') }}
+          key: rexglue-linux-x64-${{ hashFiles('sdk/CMakeLists.txt', 'sdk/src/rexglue/**') }}
 
       - name: Generate app/generated/ from default.xex (ReXGlue codegen)
         if: |
@@ -418,7 +418,7 @@ jobs:
           REXGLUE="$(realpath "${REXGLUE}")"
           REXGLUE_DIR="$(dirname "${REXGLUE}")"
           echo "Running codegen with: ${REXGLUE}"
-          (cd app && LD_LIBRARY_PATH="${REXGLUE_DIR}:${LD_LIBRARY_PATH:-}" "${REXGLUE}" codegen renut_config.toml)
+          (cd app && LD_LIBRARY_PATH="${REXGLUE_DIR}:${LD_LIBRARY_PATH:-}" "${REXGLUE}" codegen renut_manifest.toml)
 
           if [ -f "tools/post_codegen.py" ]; then
             echo "Running tools/post_codegen.py..."
