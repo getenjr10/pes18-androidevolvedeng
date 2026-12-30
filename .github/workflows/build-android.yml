@@ -56,11 +56,57 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK, CMake, and Ninja
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "${SDK_ROOT}"
+
+          SDKMANAGER=""
+          if [ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            FOUND_SM="$(find "${SDK_ROOT}/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "${FOUND_SM}" ]; then
+              SDKMANAGER="${FOUND_SM}"
+            fi
+          fi
+
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "Installing Android command-line tools into ${SDK_ROOT}..."
+            curl -fSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
+            mkdir -p "${SDK_ROOT}/cmdline-tools"
+            rm -rf /tmp/cmdline-extract "${SDK_ROOT}/cmdline-tools/latest"
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-extract
+            mv /tmp/cmdline-extract/cmdline-tools "${SDK_ROOT}/cmdline-tools/latest"
+            rm -rf /tmp/cmdline-tools.zip /tmp/cmdline-extract
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          chmod +x "${SDKMANAGER}"
+          echo "Using sdkmanager: ${SDKMANAGER}"
+
+          set +o pipefail
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
+          set -o pipefail
+
+          PKGS=()
+          [ -d "${SDK_ROOT}/platforms/android-35" ] || PKGS+=("platforms;android-35")
+          [ -d "${SDK_ROOT}/build-tools/35.0.0" ] || PKGS+=("build-tools;35.0.0")
+          [ -d "${SDK_ROOT}/ndk/${NDK_VERSION}" ] || PKGS+=("ndk;${NDK_VERSION}")
+          if [ ${#PKGS[@]} -gt 0 ]; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "${PKGS[@]}"
+          fi
+
+          if [ ! -d "${SDK_ROOT}/cmake/${CMAKE_VERSION}" ]; then
+            "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" "cmake;${CMAKE_VERSION}" || echo "::warning::SDK cmake;${CMAKE_VERSION} unavailable; using runner CMake ($(cmake --version | head -n 1))."
+          fi
+
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=${SDK_ROOT}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
+          echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build ccache unzip curl
 
@@ -119,8 +165,6 @@ jobs:
           (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
           inputs.rebuild_native == true
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}
-          ANDROID_NDK: ${{ env.ANDROID_SDK_ROOT }}/ndk/${{ env.NDK_VERSION }}
           ENABLE_LTO: ${{ inputs.enable_lto || false }}
         run: |
           echo "Active app/pes18_android_defaults.toml that will be compiled into libmain.so:"
