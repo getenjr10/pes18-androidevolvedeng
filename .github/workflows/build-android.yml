@@ -211,7 +211,16 @@ jobs:
           steps.check.outputs.has_xex == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld python3
+          sudo apt-get install -y --no-install-recommends \
+            clang lld python3 pkg-config \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-keysyms1-dev libxcb-xkb-dev \
+            libxcb-randr0-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-util-dev \
+            libxcb-shape0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-glx0-dev \
+            libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev wayland-protocols libegl1-mesa-dev libgl1-mesa-dev \
+            libvulkan-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev \
+            libdrm-dev libgbm-dev libgtk-3-dev
 
           REXGLUE="$(command -v rexglue || true)"
           if [ -z "${REXGLUE}" ]; then
