@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Lo que se elige en el lanzador, y como llega al juego: --clave=valor en la linea de ordenes de libmain. */
 final class GameOptions {
-    static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
+    static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", REPLAY_FPS = "replay_fps", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
             SHOW_FPS = "show_fps", CORES = "cores", LOG = "log";
 
     static final class Option {
@@ -20,6 +20,8 @@ final class GameOptions {
         new Option(RESOLUTION, "Resolución", "auto", new String[] {"auto", "360p", "480p", "540p", "720p", "1080p"},
                 new String[] {"Automática", "360p · la más rápida", "480p · rápida", "540p", "720p · la original", "1080p · la más nítida"}),
         new Option(FPS, "Imágenes por segundo", "60", new String[] {"60", "30"}, new String[] {"Hasta 60", "30 · menos calor y batería"}),
+        new Option(REPLAY_FPS, "FPS en repetición de gol", "60", new String[] {"60", "auto", "30"},
+                new String[] {"60 · sin bajón en replay", "Automático 60/30", "30 · más estable en GPU lenta"}),
         new Option(ASPECT, "Imagen", "fit", new String[] {"fit", "stretch"}, new String[] {"16:9 original", "Toda la pantalla"}),
         new Option(MSAA, "Suavizado extra", "1", new String[] {"1", "2", "4"}, new String[] {"Desactivado", "MSAA 2x", "MSAA 4x"}),
         new Option(FXAA, "Suavizado del juego", "true", new String[] {"true", "false"}, new String[] {"FXAA, como en la consola", "Desactivado · más rápido"}),
@@ -57,6 +59,10 @@ final class GameOptions {
         if (l.equals("mex")) args.add("--user_country=71");
         args.add("--renut_resolution=" + resolution(c));
         args.add("--pes18_draw_fps=" + get(c, FPS));
+        String replayFps = get(c, REPLAY_FPS);
+        args.add("--pes18_frame_target_auto=" + (!replayFps.equals("60")));
+        args.add("--pes18_cinematic_fps=" + (replayFps.equals("60") ? "60" : "30"));
+        args.add("--pes18_cinematic_hold_ms=" + (replayFps.equals("60") ? "250" : replayFps.equals("auto") ? "500" : "1000"));
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));

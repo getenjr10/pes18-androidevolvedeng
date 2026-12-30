@@ -26,6 +26,10 @@ renut_post_process_precision = "Game"
 pes18_local_players = 8
 pes18_extra_players_sides = ""
 frame_cap = "60"
+# Keep goal replays, celebrations and close-ups at 60 FPS instead of locking them to 30 FPS on a GPU spike.
+pes18_frame_target_auto = false
+pes18_cinematic_fps = 60
+pes18_cinematic_hold_ms = 250
 # El partido avanza un sesentavo de segundo por fotograma: con la GPU por debajo de 60 iria a camara lenta. Se simulan
 # todos y se dibujan los que la GPU pueda; como mucho, tres seguidos sin dibujar.
 pes18_frame_skip = 3

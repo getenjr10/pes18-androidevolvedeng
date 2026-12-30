@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0b0b10;
+    color: #ffffff;
+    font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.pes-title {
+  font-family: "Roboto Condensed", "Arial Narrow", "Impact", "Segoe UI", sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.015em;
+}
+
+.pes-card {
+  background-color: rgba(11, 11, 16, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 16px;
+}
+
+.pes-row {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  transition: background-color 120ms ease;
+}
+
+.pes-row:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+.pes-row:active {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.pes-btn {
+  background-color: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 14px;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+.pes-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.pes-btn:active:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.pes-btn-primary {
+  background: linear-gradient(90deg, #ff4b3e 0%, #b00012 100%);
+  border: none;
+  border-radius: 14px;
+  letter-spacing: 0.12em;
+  transition: filter 120ms ease, opacity 120ms ease;
+}
+
+.pes-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.pes-btn-primary:active:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.pes-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pes-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pes-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.pes-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}

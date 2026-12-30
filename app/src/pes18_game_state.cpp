@@ -24,7 +24,7 @@
 #include <chrono>
 #include <cstdint>
 
-REXCVAR_DEFINE_INT32(pes18_cinematic_hold_ms, 1000, "PES18/Performance",
+REXCVAR_DEFINE_INT32(pes18_cinematic_hold_ms, 250, "PES18/Performance",
                      "How long after the game's cinematic marker (sub_8292DC08) last ran the game still counts as in a "
                      "replay / celebration / close-up")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);

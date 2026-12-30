@@ -1,0 +1,203 @@
+export const OPTION_KEYS = {
+  LANGUAGE: 'language',
+  RESOLUTION: 'resolution',
+  FPS: 'fps',
+  REPLAY_FPS: 'replay_fps',
+  ASPECT: 'aspect',
+  MSAA: 'msaa',
+  FXAA: 'fxaa',
+  SHOW_FPS: 'show_fps',
+  CORES: 'cores',
+  LOG: 'log',
+} as const;
+
+export type OptionKey = (typeof OPTION_KEYS)[keyof typeof OPTION_KEYS];
+
+export interface GameOptionDef {
+  key: OptionKey;
+  title: string;
+  def: string;
+  values: string[];
+  labels: string[];
+}
+
+export const ALL_OPTIONS: GameOptionDef[] = [
+  {
+    key: OPTION_KEYS.LANGUAGE,
+    title: 'Idioma',
+    def: 'auto',
+    values: ['auto', 'mex', 'eng', 'ger', 'fra', 'ita'],
+    labels: [
+      'Automático',
+      'Español latino · con el mod',
+      'Inglés',
+      'Alemán',
+      'Francés',
+      'Italiano',
+    ],
+  },
+  {
+    key: OPTION_KEYS.RESOLUTION,
+    title: 'Resolución',
+    def: 'auto',
+    values: ['auto', '360p', '480p', '540p', '720p', '1080p'],
+    labels: [
+      'Automática',
+      '360p · la más rápida',
+      '480p · rápida',
+      '540p',
+      '720p · la original',
+      '1080p · la más nítida',
+    ],
+  },
+  {
+    key: OPTION_KEYS.FPS,
+    title: 'Imágenes por segundo',
+    def: '60',
+    values: ['60', '30'],
+    labels: ['Hasta 60', '30 · menos calor y batería'],
+  },
+  {
+    key: OPTION_KEYS.REPLAY_FPS,
+    title: 'FPS en repetición de gol',
+    def: '60',
+    values: ['60', 'auto', '30'],
+    labels: ['60 · sin bajón en replay', 'Automático 60/30', '30 · GPU lenta'],
+  },
+  {
+    key: OPTION_KEYS.ASPECT,
+    title: 'Imagen',
+    def: 'fit',
+    values: ['fit', 'stretch'],
+    labels: ['16:9 original', 'Toda la pantalla'],
+  },
+  {
+    key: OPTION_KEYS.MSAA,
+    title: 'Suavizado extra',
+    def: '1',
+    values: ['1', '2', '4'],
+    labels: ['Desactivado', 'MSAA 2x', 'MSAA 4x'],
+  },
+  {
+    key: OPTION_KEYS.FXAA,
+    title: 'Suavizado del juego',
+    def: 'true',
+    values: ['true', 'false'],
+    labels: ['FXAA, como en la consola', 'Desactivado · más rápido'],
+  },
+  {
+    key: OPTION_KEYS.CORES,
+    title: 'Núcleos rápidos',
+    def: 'true',
+    values: ['true', 'false'],
+    labels: ['Solo los rápidos', 'Los que decida Android'],
+  },
+  {
+    key: OPTION_KEYS.SHOW_FPS,
+    title: 'Contador de FPS',
+    def: 'false',
+    values: ['false', 'true'],
+    labels: ['Oculto', 'Visible'],
+  },
+  {
+    key: OPTION_KEYS.LOG,
+    title: 'Registro',
+    def: 'info',
+    values: ['info', 'debug', 'off'],
+    labels: ['Normal', 'Detallado', 'Desactivado'],
+  },
+];
+
+const PREFS_KEY = 'pes18_prefs';
+
+export type PrefsMap = Record<string, string>;
+
+export function loadPrefs(): PrefsMap {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    return raw ? (JSON.parse(raw) as PrefsMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePrefs(prefs: PrefsMap): void {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getOptionValue(prefs: PrefsMap, key: OptionKey): string {
+  const def = ALL_OPTIONS.find((o) => o.key === key);
+  if (!def) return '';
+  const stored = prefs[key] ?? def.def;
+  return def.values.includes(stored) ? stored : def.def;
+}
+
+export function getOptionLabel(def: GameOptionDef, value: string): string {
+  const idx = def.values.indexOf(value);
+  return idx >= 0 ? def.labels[idx] : def.labels[0];
+}
+
+export function resolveLanguage(prefs: PrefsMap, hasMexArchive: boolean): string {
+  const l = getOptionValue(prefs, OPTION_KEYS.LANGUAGE);
+  if (l === 'auto' || l === 'mex') {
+    return hasMexArchive ? 'mex' : 'eng';
+  }
+  return l;
+}
+
+export function resolveResolution(prefs: PrefsMap, recommendedRes: string): string {
+  const r = getOptionValue(prefs, OPTION_KEYS.RESOLUTION);
+  return r === 'auto' ? recommendedRes : r;
+}
+
+export function buildLaunchArguments(params: {
+  prefs: PrefsMap;
+  gameFolder: string;
+  modsFolder: string;
+  modsOff: string[];
+  hasMexArchive: boolean;
+  recommendedRes: string;
+  activeDriverName: string | null;
+}): string[] {
+  const { prefs, gameFolder, modsFolder, modsOff, hasMexArchive, recommendedRes, activeDriverName } = params;
+  const lang = resolveLanguage(prefs, hasMexArchive);
+  const langArg =
+    lang === 'mex'
+      ? 'Spanish'
+      : lang === 'ger'
+        ? 'German'
+        : lang === 'fra'
+          ? 'French'
+          : lang === 'ita'
+            ? 'Italian'
+            : 'English';
+
+  const args = [
+    `--game_data_root=${gameFolder || 'pes18'}`,
+    `--user_data_root=<files>/user`,
+    `--cache_root=<files>/cache`,
+    `--game_mods_folder=${modsFolder || 'pes18/mods'}`,
+  ];
+  if (modsOff.length > 0) {
+    args.push(`--game_mods_off=${modsOff.join('|')}`);
+  }
+  args.push(`--android_gpu_driver_name=${activeDriverName ?? ''}`);
+  args.push(`--language=${langArg}`);
+  if (lang === 'mex') args.push('--user_country=71');
+  args.push(`--renut_resolution=${resolveResolution(prefs, recommendedRes)}`);
+  args.push(`--pes18_draw_fps=${getOptionValue(prefs, OPTION_KEYS.FPS)}`);
+  const replayFps = getOptionValue(prefs, OPTION_KEYS.REPLAY_FPS);
+  args.push(`--pes18_frame_target_auto=${replayFps !== '60'}`);
+  args.push(`--pes18_cinematic_fps=${replayFps === '60' ? '60' : '30'}`);
+  args.push(`--pes18_cinematic_hold_ms=${replayFps === '60' ? '250' : replayFps === 'auto' ? '500' : '1000'}`);
+  args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
+  args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
+  args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);
+  args.push(`--pes18_android_big_cores=${getOptionValue(prefs, OPTION_KEYS.CORES)}`);
+  args.push(`--log_level=${getOptionValue(prefs, OPTION_KEYS.LOG)}`);
+  return args.filter((a) => !a.endsWith('='));
+}

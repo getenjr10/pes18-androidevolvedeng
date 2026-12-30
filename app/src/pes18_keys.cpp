@@ -60,11 +60,11 @@ REXCVAR_DEFINE_STRING(frame_cap, "Game", "Katamari/Performance",
 // PES18-NX (2026-12-13): the 60 / 30 switch in renutFrameLimit (the user's targets: 60 in everything the player
 // controls, a steady 30 allowed in replays, celebrations and cinematic close-ups). The switch follows the game's state
 // (pes18_game_state.cpp: its cinematic marker), never the GPU time.
-REXCVAR_DEFINE_BOOL(pes18_frame_target_auto, true, "PES18/Performance",
+REXCVAR_DEFINE_BOOL(pes18_frame_target_auto, false, "PES18/Performance",
                     "Where the game runs at the display's 60: replays, celebrations and cinematic close-ups (the game's "
                     "own cinematic state) run at pes18_cinematic_fps. false: no switch")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
-REXCVAR_DEFINE_INT32(pes18_cinematic_fps, 30, "PES18/Performance",
+REXCVAR_DEFINE_INT32(pes18_cinematic_fps, 60, "PES18/Performance",
                      "The frame rate of replays, celebrations and cinematic close-ups: 30 (a steady every other refresh) "
                      "or 60 (no switch)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -146,12 +146,18 @@ void renutFrameLimit() {
   if (auto_target && (fps <= 0 || fps == 60) && cinematic_fps > 0 && cinematic_fps < 60) {
     static bool held = false;
     static uint32_t looks = 0;
-    bool now = pes18::Cinematic() || g_pes18_game_interval.load(std::memory_order_relaxed) == 2;
-    if (now && !held) {
+    bool cinematic = pes18::Cinematic() || g_pes18_game_interval.load(std::memory_order_relaxed) == 2;
+    bool now = held;
+    if (!cinematic) {
       now = false;
-      if (++looks % 10 == 0) {
-        const renut::frame_stats::Snapshot s = renut::frame_stats::Get();
-        now = s.gpu_known && s.gpu_ms > 17.5;
+      looks = 0;
+    } else if (++looks % 10 == 0) {
+      const renut::frame_stats::Snapshot s = renut::frame_stats::Get();
+      // Hysteresis prevents a brief shader/camera spike from locking the whole goal replay at 30 fps.
+      if (!held) {
+        now = s.gpu_known && s.gpu_ms > 22.0;
+      } else {
+        now = !(s.gpu_known && s.gpu_ms < 15.0);
       }
     }
 #line 140  // pgo_keep_lines
