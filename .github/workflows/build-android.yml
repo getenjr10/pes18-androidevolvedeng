@@ -120,7 +120,7 @@ jobs:
           DEFAULT_XEX_URL: ${{ secrets.PES18_DEFAULT_XEX_URL }}
           JNILIBS_URL: ${{ secrets.PES18_JNILIBS_URL }}
         run: |
-          mkdir -p "${JNI_DIR}"
+          mkdir -p "${JNI_DIR}" app/assets
 
           if [ -n "${JNILIBS_URL}" ] && [ ! -f "${JNI_DIR}/libmain.so" ]; then
             echo "Downloading prebuilt jniLibs from secret URL..."
@@ -129,9 +129,23 @@ jobs:
             rm -f /tmp/jnilibs.zip
           fi
 
-          if [ -n "${DEFAULT_XEX_URL}" ] && [ ! -f "default.xex" ]; then
-            echo "Downloading default.xex from secret URL..."
-            curl -fSL "${DEFAULT_XEX_URL}" -o default.xex
+          if [ -n "${DEFAULT_XEX_URL}" ] && [ ! -f "app/assets/default.xex" ] && [ ! -f "default.xex" ]; then
+            echo "Downloading default.xex from secret URL into app/assets/default.xex..."
+            curl -fSL "${DEFAULT_XEX_URL}" -o app/assets/default.xex
+          fi
+
+          if [ -f "default.xex" ] && [ ! -f "app/assets/default.xex" ]; then
+            cp -f default.xex app/assets/default.xex
+          fi
+
+          if [ -f "app/assets/default.xex" ]; then
+            XEX_SIZE="$(stat -c%s app/assets/default.xex)"
+            XEX_SHA="$(sha256sum app/assets/default.xex | awk '{print $1}')"
+            echo "app/assets/default.xex size=${XEX_SIZE} sha256=${XEX_SHA}"
+            if [ "${XEX_SIZE}" -lt 1000000 ]; then
+              echo "::error::app/assets/default.xex is too small (${XEX_SIZE} bytes); check that PES18_DEFAULT_XEX_URL is a direct download link."
+              exit 1
+            fi
           fi
 
           HAS_SDK=false
@@ -142,8 +156,8 @@ jobs:
 
           [ -d "sdk" ] && HAS_SDK=true
           [ -f "tools/android/build_native.sh" ] && HAS_BUILD_SCRIPT=true
-          [ -d "app/generated" ] && HAS_GENERATED=true
-          [ -f "default.xex" ] && HAS_XEX=true
+          [ -f "app/generated/rexglue.cmake" ] && HAS_GENERATED=true
+          [ -f "app/assets/default.xex" ] && HAS_XEX=true
           [ -f "${JNI_DIR}/libmain.so" ] && HAS_PREBUILT=true
 
           echo "has_sdk=${HAS_SDK}" >> "$GITHUB_OUTPUT"
@@ -154,15 +168,61 @@ jobs:
 
           echo "SDK present: ${HAS_SDK}"
           echo "tools/android/build_native.sh present: ${HAS_BUILD_SCRIPT}"
-          echo "app/generated present: ${HAS_GENERATED}"
-          echo "default.xex present: ${HAS_XEX}"
+          echo "app/generated/rexglue.cmake present: ${HAS_GENERATED}"
+          echo "app/assets/default.xex present: ${HAS_XEX}"
           echo "Prebuilt libmain.so present: ${HAS_PREBUILT}"
+          [ -d "app/generated" ] && ls -la app/generated | head -n 20 || true
+          [ -d "tools/android" ] && ls -la tools/android | head -n 20 || true
 
           if [ "${HAS_SDK}" = "false" ] && [ "${HAS_PREBUILT}" = "false" ]; then
             echo "::error::Missing required sdk/ directory (ReXGlue SDK & SDL3) and no prebuilt out/android/jniLibs/arm64-v8a/libmain.so provided."
             echo "::error::Commit sdk/ and tools/ (or supply a private PES18_JNILIBS_URL secret) before running this workflow."
             exit 1
           fi
+
+      - name: Generate app/generated/ from default.xex (ReXGlue codegen)
+        if: |
+          ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true) &&
+          steps.check.outputs.has_build_script == 'false' &&
+          steps.check.outputs.has_generated == 'false' &&
+          steps.check.outputs.has_sdk == 'true' &&
+          steps.check.outputs.has_xex == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld python3
+
+          REXGLUE="$(command -v rexglue || true)"
+          if [ -z "${REXGLUE}" ]; then
+            REXGLUE="$(find tools sdk -type f -name rexglue -executable 2>/dev/null | head -n 1 || true)"
+          fi
+
+          if [ -z "${REXGLUE}" ]; then
+            echo "Building host rexglue codegen tool from sdk/..."
+            cmake -S sdk -B out/host-sdk -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=clang \
+              -DCMAKE_CXX_COMPILER=clang++
+            cmake --build out/host-sdk --target rexglue --parallel "$(nproc)"
+            REXGLUE="$(find out/host-sdk -type f -name rexglue -executable | head -n 1 || true)"
+          fi
+
+          if [ -z "${REXGLUE}" ]; then
+            echo "::error::Failed to locate or build host rexglue binary."
+            exit 1
+          fi
+
+          REXGLUE="$(realpath "${REXGLUE}")"
+          echo "Running codegen with: ${REXGLUE}"
+          (cd app && "${REXGLUE}" codegen renut_config.toml)
+
+          if [ -f "tools/post_codegen.py" ]; then
+            echo "Running tools/post_codegen.py..."
+            REXSDK_DIR="$(pwd)/sdk" python3 tools/post_codegen.py
+          fi
+
+          ls -la app/generated | head -n 30
+          test -f app/generated/rexglue.cmake
 
       - name: Rebuild native libraries and embed app/pes18_android_defaults.toml
         if: |
@@ -177,7 +237,7 @@ jobs:
           if [ "${{ steps.check.outputs.has_build_script }}" = "true" ]; then
             chmod +x tools/android/build_native.sh
             tools/android/build_native.sh
-          elif [ "${{ steps.check.outputs.has_sdk }}" = "true" ] && [ "${{ steps.check.outputs.has_generated }}" = "true" ]; then
+          elif [ "${{ steps.check.outputs.has_sdk }}" = "true" ] && [ -f "app/generated/rexglue.cmake" ]; then
             LTO_FLAG="OFF"
             if [ "${ENABLE_LTO}" = "true" ]; then
               LTO_FLAG="ON"
@@ -200,9 +260,10 @@ jobs:
               [ -f "${LIBCXX}" ] && cp -vf "${LIBCXX}" "${JNI_DIR}/"
             fi
           elif [ "${{ steps.check.outputs.has_prebuilt }}" = "true" ]; then
-            echo "::warning::Skipping native rebuild (tools/android/build_native.sh or sdk/+app/generated not found); using prebuilt jniLibs."
+            echo "::warning::Skipping native rebuild (missing tools/android/build_native.sh or app/generated/rexglue.cmake); using prebuilt jniLibs."
           else
-            echo "::error::Cannot build libmain.so: need tools/android/build_native.sh or both sdk/ and app/generated/ (generated from your default.xex)."
+            echo "::error::Cannot build libmain.so: app/generated/rexglue.cmake is missing and no default.xex was supplied."
+            echo "::error::Add GitHub Secret PES18_DEFAULT_XEX_URL (direct link to your Xbox 360 default.xex) for a full rebuild, or PES18_JNILIBS_URL for prebuilt arm64-v8a/*.so."
             exit 1
           fi
 
