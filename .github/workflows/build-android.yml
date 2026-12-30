@@ -379,9 +379,11 @@ jobs:
               printf '#ifndef AVUTIL_FFVERSION_H\n#define AVUTIL_FFVERSION_H\n#define FFMPEG_VERSION "n6.0"\n#endif\n' > "${FFMPEG_COMPAT}/libavutil/ffversion.h"
             fi
 
+            HOST_FLAGS="-march=native"
             if [ "${NEED_COMPAT}" = "true" ]; then
-              HOST_EXTRA_ARGS+=("-DCMAKE_C_FLAGS=-I${FFMPEG_COMPAT}" "-DCMAKE_CXX_FLAGS=-I${FFMPEG_COMPAT}")
+              HOST_FLAGS="${HOST_FLAGS} -I${FFMPEG_COMPAT}"
             fi
+            HOST_EXTRA_ARGS+=("-DCMAKE_C_FLAGS=${HOST_FLAGS}" "-DCMAKE_CXX_FLAGS=${HOST_FLAGS}")
 
             cmake -S sdk -B out/host-sdk -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \
