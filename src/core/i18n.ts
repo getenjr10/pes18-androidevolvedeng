@@ -146,6 +146,9 @@ export interface TranslationStrings {
   optionTitles: Record<OptionKey, string>;
   optionLabels: Record<OptionKey, string[]>;
   uiLangLabel: string;
+  preset845Row: string;
+  preset845Action: string;
+  preset845Toast: string;
 }
 
 const ES: TranslationStrings = {
@@ -324,6 +327,9 @@ const ES: TranslationStrings = {
     log: ['Normal', 'Detallado', 'Desactivado'],
   },
   uiLangLabel: 'Idioma de la interfaz',
+  preset845Row: 'Snapdragon 845 (1080p 60)',
+  preset845Action: 'Aplicar',
+  preset845Toast: 'Ajustes Snapdragon 845 aplicados: 1080p, 60 FPS, FXAA/MSAA off, Turnip y replay 60',
 };
 
 const EN: TranslationStrings = {
@@ -502,6 +508,9 @@ const EN: TranslationStrings = {
     log: ['Normal', 'Verbose', 'Off'],
   },
   uiLangLabel: 'Interface language',
+  preset845Row: 'Snapdragon 845 (1080p 60)',
+  preset845Action: 'Apply',
+  preset845Toast: 'Snapdragon 845 preset applied: 1080p, 60 FPS, FXAA/MSAA off, Turnip, replay 60',
 };
 
 export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN };

@@ -111,6 +111,25 @@ export function App() {
     updatePref(key, value);
   };
 
+  const applySd845Preset = () => {
+    setPrefs((prev) => {
+      const next: PrefsMap = {
+        ...prev,
+        [OPTION_KEYS.RESOLUTION]: '1080p',
+        [OPTION_KEYS.FPS]: '60',
+        [OPTION_KEYS.REPLAY_FPS]: '60',
+        [OPTION_KEYS.MSAA]: '1',
+        [OPTION_KEYS.FXAA]: 'false',
+        [OPTION_KEYS.CORES]: 'true',
+        [OPTION_KEYS.LOG]: 'off',
+        gpu_driver: DRIVER_BUNDLED,
+      };
+      savePrefs(next);
+      return next;
+    });
+    showToast(t.preset845Toast);
+  };
+
   const executeProbe = (showDialog: boolean) => {
     if (probing) return;
     setProbing(true);
@@ -505,6 +524,16 @@ export function App() {
                 <span className="text-[14px] text-white">{t.probeRow}</span>
                 <span className="text-right text-[13px] font-bold text-[#FF8A80]">
                   {probing ? t.probing : probeSummary(gpuReport, uiLang)}  ›
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={applySd845Preset}
+                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
+              >
+                <span className="text-[14px] text-white">{t.preset845Row}</span>
+                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
+                  {t.preset845Action}  ›
                 </span>
               </button>
 

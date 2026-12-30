@@ -37,7 +37,7 @@ final class GpuProfile {
     private String pick() {
         boolean slow, fast = false;
         switch (family) {
-            case ADRENO: slow = model > 0 && (model < 640 || model == 642 && ramMb < 5000 || model == 702 || model == 710); fast = model >= 730 && model != 810; break;
+            case ADRENO: slow = model > 0 && (model < 630 || model == 642 && ramMb < 5000 || model == 702 || model == 710); fast = model >= 730 && model != 810; break;
             case MALI: slow = model >= 31 && model <= 57 || model == 68 || model == 71 && ramMb < 5000 || model == 72 && ramMb < 6000; fast = model >= 715 && model < 1000; break;
             case POWERVR: slow = true; break;
             case XCLIPSE: slow = false; fast = model >= 940; break;

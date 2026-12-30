@@ -189,11 +189,14 @@ export function buildLaunchArguments(params: {
   args.push(`--language=${langArg}`);
   if (lang === 'mex') args.push('--user_country=71');
   args.push(`--renut_resolution=${resolveResolution(prefs, recommendedRes)}`);
-  args.push(`--pes18_draw_fps=${getOptionValue(prefs, OPTION_KEYS.FPS)}`);
+  const drawFps = getOptionValue(prefs, OPTION_KEYS.FPS);
+  args.push(`--pes18_draw_fps=${drawFps}`);
   const replayFps = getOptionValue(prefs, OPTION_KEYS.REPLAY_FPS);
   args.push(`--pes18_frame_target_auto=${replayFps !== '60'}`);
   args.push(`--pes18_cinematic_fps=${replayFps === '60' ? '60' : '30'}`);
   args.push(`--pes18_cinematic_hold_ms=${replayFps === '60' ? '250' : replayFps === 'auto' ? '500' : '1000'}`);
+  args.push(`--renut_limiter_spin_hint=${drawFps === '60'}`);
+  args.push(`--pes18_pipeline_wait_ms=${drawFps === '60' ? '33' : '100'}`);
   args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
   args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
   args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);

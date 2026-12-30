@@ -63,6 +63,8 @@ final class GameOptions {
         args.add("--pes18_frame_target_auto=" + (!replayFps.equals("60")));
         args.add("--pes18_cinematic_fps=" + (replayFps.equals("60") ? "60" : "30"));
         args.add("--pes18_cinematic_hold_ms=" + (replayFps.equals("60") ? "250" : replayFps.equals("auto") ? "500" : "1000"));
+        args.add("--renut_limiter_spin_hint=" + get(c, FPS).equals("60"));
+        args.add("--pes18_pipeline_wait_ms=" + (get(c, FPS).equals("60") ? "33" : "100"));
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));
