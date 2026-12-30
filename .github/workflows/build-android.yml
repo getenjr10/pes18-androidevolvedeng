@@ -126,12 +126,8 @@ jobs:
             local URL="$1"
             local OUT="$2"
             if [[ "${URL}" == *"drive.google.com"* ]] || [[ "${URL}" == *"drive.usercontent.google.com"* ]]; then
-              local GID=""
-              if [[ "${URL}" =~ /file/d/([a-zA-Z0-9_-]+) ]]; then
-                GID="${BASH_REMATCH[1]}"
-              elif [[ "${URL}" =~ [?&]id=([a-zA-Z0-9_-]+) ]]; then
-                GID="${BASH_REMATCH[1]}"
-              fi
+              local GID
+              GID="$(python3 -c 'import re, sys; u = sys.argv[1]; m = re.search(r"/file/d/([a-zA-Z0-9_-]+)", u) or re.search(r"[?&]id=([a-zA-Z0-9_-]+)", u); print(m.group(1) if m else "")' "${URL}")"
               if [ -n "${GID}" ]; then
                 echo "Detected Google Drive link; downloading file ID via gdown..."
                 if ! command -v gdown >/dev/null 2>&1; then
