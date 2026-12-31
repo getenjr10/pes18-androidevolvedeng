@@ -512,6 +512,7 @@ jobs:
         env:
           ENABLE_LTO: ${{ inputs.enable_lto || false }}
           DT15_URL: ${{ secrets.PES18_DT15_URL }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "Active app/pes18_android_defaults.toml that will be compiled into libmain.so:"
           cat app/pes18_android_defaults.toml
@@ -527,8 +528,68 @@ jobs:
           fi
           "${SYS_PY}" -c "import xxhash; print('xxhash OK:', xxhash.__file__)"
 
-          DXC_BIN="app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/x64/dxc-linux"
+          DXC_DIR="app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin"
+          DXC_BIN="${DXC_DIR}/bin/x64/dxc-linux"
+          DXC_LIB_DIR="${DXC_DIR}/lib/x64"
           [ -f "${DXC_BIN}" ] && chmod +x "${DXC_BIN}" || true
+
+          if [ -d "${DXC_DIR}" ] && [ ! -f "${DXC_LIB_DIR}/libdxcompiler.so" ]; then
+            echo "libdxcompiler.so missing (gitignored by *.so); fetching from official Microsoft DirectXShaderCompiler Linux release..."
+            mkdir -p "${DXC_LIB_DIR}" "${DXC_DIR}/bin/x64"
+            EXISTING_LIB="$(find "${DXC_DIR}" -name 'libdxcompiler.so' 2>/dev/null | head -n 1 || true)"
+            if [ -n "${EXISTING_LIB}" ]; then
+              cp -vf "${EXISTING_LIB}" "${DXC_LIB_DIR}/libdxcompiler.so"
+            else
+              DXC_URL="$(python3 -c '
+          import json, os, re, urllib.request
+          hdrs = {"User-Agent": "pes18-ci"}
+          tok = os.environ.get("GH_TOKEN", "")
+          if tok:
+              hdrs["Authorization"] = f"Bearer {tok}"
+          def find_linux_asset(rel):
+              for a in rel.get("assets", []):
+                  name = a.get("name", "")
+                  if re.match(r"linux_dxc_.*x86_?64\.tar\.gz$", name):
+                      return a.get("browser_download_url", "")
+              return ""
+          for ep in [
+              "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest",
+              "https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases?per_page=10",
+          ]:
+              req = urllib.request.Request(ep, headers=hdrs)
+              data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+              rels = data if isinstance(data, list) else [data]
+              for rel in rels:
+                  url = find_linux_asset(rel)
+                  if url:
+                      print(url)
+                      raise SystemExit(0)
+          raise SystemExit(1)
+          ')"
+              echo "Downloading DXC from: ${DXC_URL}"
+              rm -rf /tmp/dxc_extract /tmp/dxc.tar.gz
+              mkdir -p /tmp/dxc_extract
+              curl -fSL "${DXC_URL}" -o /tmp/dxc.tar.gz
+              tar -xzf /tmp/dxc.tar.gz -C /tmp/dxc_extract
+              FOUND_DXC_SO="$(find /tmp/dxc_extract -name 'libdxcompiler.so*' -type f | head -n 1 || true)"
+              if [ -z "${FOUND_DXC_SO}" ]; then
+                echo "::error::Downloaded DXC archive did not contain libdxcompiler.so."
+                exit 1
+              fi
+              cp -vf "${FOUND_DXC_SO}" "${DXC_LIB_DIR}/libdxcompiler.so"
+              FOUND_DXIL_SO="$(find /tmp/dxc_extract -name 'libdxil.so*' -type f | head -n 1 || true)"
+              [ -n "${FOUND_DXIL_SO}" ] && cp -vf "${FOUND_DXIL_SO}" "${DXC_LIB_DIR}/libdxil.so" || true
+              if [ ! -f "${DXC_BIN}" ]; then
+                FOUND_DXC_BIN="$(find /tmp/dxc_extract -type f -name 'dxc' | head -n 1 || true)"
+                if [ -n "${FOUND_DXC_BIN}" ]; then
+                  cp -vf "${FOUND_DXC_BIN}" "${DXC_BIN}"
+                  chmod +x "${DXC_BIN}"
+                fi
+              fi
+              rm -rf /tmp/dxc_extract /tmp/dxc.tar.gz
+            fi
+            ls -lh "${DXC_LIB_DIR}/"
+          fi
 
           echo "Checking native inputs before build:"
           ls -lh app/assets/default.xex app/assets/dt15_x36.cpk app/generated/rexglue.cmake out/shader_cache/shader_cache.cpp 2>&1 || true
