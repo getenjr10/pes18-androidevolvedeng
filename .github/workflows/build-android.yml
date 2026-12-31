@@ -112,7 +112,7 @@ jobs:
           echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build ccache unzip curl
+          sudo apt-get install -y --no-install-recommends ninja-build ccache unzip curl glslang-tools
 
       - name: Verify required native inputs (sdk, tools, default.xex / jniLibs)
         id: check
@@ -255,6 +255,18 @@ jobs:
         with:
           path: out/shader_cache
           key: pes18-shader-cache-v1-${{ hashFiles('app/src/renut_engine/gpu/shaders/shader_cache.h', 'tools/android/shader_cache.sh') }}
+
+      - name: Restore native build ccache
+        id: ccache_restore
+        if: |
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: pes18-ccache-v1-${{ github.run_id }}
+          restore-keys: |
+            pes18-ccache-v1-
 
       - name: Generate app/generated/ from default.xex (ReXGlue codegen)
         if: |
@@ -826,11 +838,83 @@ jobs:
             grep -E 'ARCH_|HAVE_ARMV8|HAVE_NEON|HAVE_INLINE_ASM|HAVE_X86ASM' "${FFMPEG_DIR}/config.h" || true
           fi
 
+          if [ -d "app/src/me/masseffect/shaders" ]; then
+            if ! command -v glslangValidator >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends glslang-tools
+            fi
+            GLSLANG_BIN="$(command -v glslangValidator)"
+            echo "Pre-generating EDRAM SPIR-V .inc shaders with ${GLSLANG_BIN}..."
+            mkdir -p out/android/build/generated-shaders
+            for _shader in \
+              masseffect_edram_7e3_to_rgba8 masseffect_edram_rgba8_to_7e3 masseffect_edram_16f_to_16f \
+              me_resolve_exp_bias me_edram_depth_to_rgba8 me_edram_depth_to_16f me_edram_import \
+              me_edram_color_to_depth me_edram_depth_to_depth me_edram_depth_to_stencil me_edram_color_to_stencil \
+              me_edram_depth_to_depth_msaa2 me_edram_depth_msaa2_to_depth_1x me_edram_depth_to_stencil_msaa2 \
+              me_edram_depth_msaa2_to_stencil_1x me_edram_raw64_to_rgba8 me_edram_rgba8_to_raw64 \
+              me_edram_raw64_to_16f me_edram_16f_to_raw64 me_edram_raw64_to_raw64 me_edram_depth_to_raw64 \
+              me_edram_raw64_to_depth me_depth_resolve_guestspace me_depth_resolve_guestspace_msaa2 \
+              me_edram_stencil_to_buffer me_edram_stencil_msaa2_to_buffer me_edram_color_stencil_to_buffer \
+              me_edram_color_to_color me_edram_r64_to_r64 sa2_resolve_copy; do
+              _ext="comp"
+              case "${_shader}" in
+                me_edram_import) _ext="vert" ;;
+                me_edram_color_to_depth|me_edram_depth_to_depth|me_edram_depth_to_stencil|me_edram_color_to_stencil|me_edram_depth_to_depth_msaa2|me_edram_depth_msaa2_to_depth_1x|me_edram_depth_to_stencil_msaa2|me_edram_depth_msaa2_to_stencil_1x|me_edram_raw64_to_depth|me_edram_color_to_color|me_edram_r64_to_r64|sa2_resolve_copy) _ext="frag" ;;
+              esac
+              _src="app/src/me/masseffect/shaders/${_shader}.${_ext}"
+              _out="out/android/build/generated-shaders/${_shader}.inc"
+              _flags=""
+              _copy_to_src="1"
+              case "${_shader}" in
+                me_edram_stencil_to_buffer|me_edram_color_stencil_to_buffer|me_edram_stencil_msaa2_to_buffer|me_edram_depth_to_depth_msaa2|me_edram_depth_msaa2_to_depth_1x|me_edram_depth_to_stencil_msaa2|me_edram_depth_msaa2_to_stencil_1x|me_depth_resolve_guestspace_msaa2)
+                  _flags="--target-env vulkan1.2"
+                  _out="out/android/build/generated-shaders/${_shader}_generated.inc"
+                  _copy_to_src="0"
+                  ;;
+              esac
+              "${GLSLANG_BIN}" -V ${_flags} -x -o "${_out}" "${_src}"
+              if [ "${_copy_to_src}" = "1" ]; then
+                cp -f "${_out}" "app/src/me/masseffect/${_shader}.inc"
+              fi
+            done
+            echo "Generated $(ls -1 out/android/build/generated-shaders/*.inc | wc -l) EDRAM .inc shader files."
+          fi
+
+          export CCACHE_DIR="${HOME}/.cache/ccache"
+          export CCACHE_NOHASHDIR=1
+          export CCACHE_COMPRESS=1
+          export CCACHE_COMPRESSLEVEL=6
+          export CCACHE_SLOPPINESS="time_macros,include_file_mtime,include_file_ctime,pch_defines"
+          export CCACHE_MAXSIZE=2G
+          mkdir -p "${CCACHE_DIR}"
+          ccache -M 2G || true
+          export CMAKE_C_COMPILER_LAUNCHER=ccache
+          export CMAKE_CXX_COMPILER_LAUNCHER=ccache
+          export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
+          export BANJO_GLSLANG_VALIDATOR="$(command -v glslangValidator || true)"
+
+          run_with_summary() {
+            local LOG="/tmp/native_build.log"
+            rm -f "${LOG}"
+            set +e
+            "$@" 2>&1 | tee "${LOG}"
+            local RC=${PIPESTATUS[0]}
+            set -e
+            echo "===== ccache stats ====="
+            ccache -s || true
+            if [ "${RC}" -ne 0 ]; then
+              echo "===== NATIVE BUILD ERROR SUMMARY (exit ${RC}) ====="
+              grep -nE -A 4 '^(FAILED:|ninja: error:|.*fatal error:|.*: error:)' "${LOG}" | head -n 120 || true
+              echo "=================================================="
+              exit "${RC}"
+            fi
+          }
+
           if [ "${{ steps.check.outputs.has_build_script }}" = "true" ]; then
             echo "Inspecting tools/android/build_native.sh header:"
             nl -ba tools/android/build_native.sh | head -n 60 || true
             chmod +x tools/android/build_native.sh
-            tools/android/build_native.sh
+            run_with_summary tools/android/build_native.sh
           elif [ "${{ steps.check.outputs.has_sdk }}" = "true" ] && [ -f "app/generated/rexglue.cmake" ]; then
             LTO_FLAG="OFF"
             if [ "${ENABLE_LTO}" = "true" ]; then
@@ -843,9 +927,10 @@ jobs:
               -DANDROID_STL=c++_shared \
               -DCMAKE_BUILD_TYPE=Release \
               -DRENUT_ANDROID_LTO="${LTO_FLAG}" \
+              -DBANJO_GLSLANG_VALIDATOR="$(command -v glslangValidator)" \
               -DCMAKE_C_COMPILER_LAUNCHER=ccache \
               -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-            cmake --build out/android/build --target renut pes18_probe --parallel "$(nproc)"
+            run_with_summary cmake --build out/android/build --target renut pes18_probe --parallel "$(nproc)"
 
             mkdir -p "${JNI_DIR}"
             find out/android/build -maxdepth 4 -name '*.so' -exec cp -vf {} "${JNI_DIR}/" \;
@@ -866,14 +951,27 @@ jobs:
 
       - name: Save Android SPIR-V shader cache (out/shader_cache)
         if: |
+          always() &&
           ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
           inputs.rebuild_native == true) &&
-          steps.shader_cache.outputs.cache-hit != 'true'
+          steps.shader_cache.outputs.cache-hit != 'true' &&
+          hashFiles('out/shader_cache/shader_cache.cpp') != ''
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
           path: out/shader_cache
           key: ${{ steps.shader_cache.outputs.cache-primary-key }}
+
+      - name: Save native build ccache
+        if: |
+          always() &&
+          ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true)
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/ccache
+          key: pes18-ccache-v1-${{ github.run_id }}
 
       - name: Decode optional release keystore
         env:

@@ -1,4 +1,4 @@
-﻿# renut - ReXGlue Recompiled Project
+# renut - ReXGlue Recompiled Project
 #
 # This file is yours to edit. 'rexglue migrate' will NOT overwrite it.
 # SDK boilerplate lives in generated/rexglue.cmake.
@@ -1491,7 +1491,14 @@ endif()
 # SPIR-V initializers of the native renderer's EDRAM transfer / utility shaders (src/me/masseffect/shaders), compiled
 # on the host with glslangValidator (tools/build_glslang.bat builds it from the SDK's glslang). For the Switch build
 # the same host tool is used: SPIR-V is platform independent.
-set(BANJO_GLSLANG_VALIDATOR "${CMAKE_CURRENT_SOURCE_DIR}/../out/glslang/StandAlone/glslangValidator.exe"
+set(_banjo_default_glslang "${CMAKE_CURRENT_SOURCE_DIR}/../out/glslang/StandAlone/glslangValidator.exe")
+if(NOT EXISTS "${_banjo_default_glslang}")
+    find_program(_banjo_host_glslang glslangValidator)
+    if(_banjo_host_glslang)
+        set(_banjo_default_glslang "${_banjo_host_glslang}")
+    endif()
+endif()
+set(BANJO_GLSLANG_VALIDATOR "${_banjo_default_glslang}"
     CACHE FILEPATH "Host glslangValidator")
 set(BANJO_GENERATED_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated-shaders")
 set(BANJO_EDRAM_SHADER_INCLUDES)
@@ -1517,6 +1524,9 @@ foreach(_shader masseffect_edram_7e3_to_rgba8 masseffect_edram_rgba8_to_7e3 mass
 endforeach()
 add_custom_target(banjo_edram_shaders DEPENDS ${BANJO_EDRAM_SHADER_INCLUDES})
 add_dependencies(renut banjo_edram_shaders)
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/me/masseffect/masseffect_native_targets.cpp"
+    PROPERTIES OBJECT_DEPENDS "${BANJO_EDRAM_SHADER_INCLUDES}")
 target_include_directories(renut PRIVATE
     "${BANJO_GENERATED_SHADER_DIR}"
     src/me
