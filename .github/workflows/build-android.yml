@@ -172,6 +172,9 @@ jobs:
           if [ -f "default.xex" ] && [ ! -f "app/assets/default.xex" ]; then
             cp -f default.xex app/assets/default.xex
           fi
+          if [ -f "dt15_x36.cpk" ] && [ ! -f "app/assets/dt15_x36.cpk" ]; then
+            cp -f dt15_x36.cpk app/assets/dt15_x36.cpk
+          fi
 
           if [ -f "app/assets/default.xex" ]; then
             XEX_SIZE="$(stat -c%s app/assets/default.xex)"
@@ -508,6 +511,7 @@ jobs:
           inputs.rebuild_native == true
         env:
           ENABLE_LTO: ${{ inputs.enable_lto || false }}
+          DT15_URL: ${{ secrets.PES18_DT15_URL }}
         run: |
           echo "Active app/pes18_android_defaults.toml that will be compiled into libmain.so:"
           cat app/pes18_android_defaults.toml
@@ -527,7 +531,7 @@ jobs:
           [ -f "${DXC_BIN}" ] && chmod +x "${DXC_BIN}" || true
 
           echo "Checking native inputs before build:"
-          ls -lh app/assets/default.xex app/generated/rexglue.cmake out/shader_cache/shader_cache.cpp 2>&1 || true
+          ls -lh app/assets/default.xex app/assets/dt15_x36.cpk app/generated/rexglue.cmake out/shader_cache/shader_cache.cpp 2>&1 || true
 
           if [ ! -f "out/shader_cache/shader_cache.cpp" ] && [ -f "tools/android/shader_cache.sh" ]; then
             echo "Inspecting tools/android/shader_cache.sh:"
@@ -535,6 +539,45 @@ jobs:
             if [ ! -f "app/assets/default.xex" ]; then
               echo "::error::Cannot generate out/shader_cache/shader_cache.cpp: app/assets/default.xex is missing."
               echo "::error::Provide PES18_DEFAULT_XEX_URL or a prebuilt PES18_SHADER_CACHE_URL secret."
+              exit 1
+            fi
+            if [ ! -f "app/assets/dt15_x36.cpk" ] && [ -n "${DT15_URL}" ]; then
+              echo "Downloading dt15_x36.cpk (or CPK zip) from PES18_DT15_URL..."
+              TMP_CPK="/tmp/pes18_dt15_dl"
+              rm -f "${TMP_CPK}"
+              if [[ "${DT15_URL}" == *"drive.google.com"* ]] || [[ "${DT15_URL}" == *"drive.usercontent.google.com"* ]]; then
+                GID="$(python3 -c 'import re, sys; u = sys.argv[1]; m = re.search(r"/file/d/([a-zA-Z0-9_-]+)", u) or re.search(r"[?&]id=([a-zA-Z0-9_-]+)", u); print(m.group(1) if m else "")' "${DT15_URL}")"
+                if [ -n "${GID}" ]; then
+                  if ! command -v gdown >/dev/null 2>&1; then
+                    python3 -m pip install --quiet --break-system-packages gdown || true
+                  fi
+                  if ! (command -v gdown >/dev/null 2>&1 && gdown --id "${GID}" -O "${TMP_CPK}"); then
+                    curl -fSL "https://drive.usercontent.google.com/download?id=${GID}&export=download&confirm=t" -o "${TMP_CPK}"
+                  fi
+                else
+                  curl -fSL "${DT15_URL}" -o "${TMP_CPK}"
+                fi
+              else
+                curl -fSL "${DT15_URL}" -o "${TMP_CPK}"
+              fi
+              CPK_SIZE="$(stat -c%s "${TMP_CPK}")"
+              if [ "${CPK_SIZE}" -lt 100000 ] || head -c 256 "${TMP_CPK}" | grep -qiE '<!doctype html|<html'; then
+                echo "::error::PES18_DT15_URL download is invalid or an HTML page (${CPK_SIZE} bytes). Ensure the link is public ('Anyone with the link - Viewer')."
+                rm -f "${TMP_CPK}"
+                exit 1
+              fi
+              if file "${TMP_CPK}" | grep -qi zip; then
+                unzip -o -j "${TMP_CPK}" '*.cpk' -d app/assets/
+                rm -f "${TMP_CPK}"
+              else
+                mv -f "${TMP_CPK}" app/assets/dt15_x36.cpk
+              fi
+              ls -lh app/assets/*.cpk 2>&1 || true
+            fi
+            if [ ! -f "app/assets/dt15_x36.cpk" ]; then
+              echo "::error::Cannot generate Android shader cache: app/assets/dt15_x36.cpk is missing."
+              echo "::error::tools/pes18_crilayla_shaders.py requires dt15_x36.cpk from your Xbox 360 PES 2018 folder to build the shader cache."
+              echo "::error::Add GitHub Secret PES18_DT15_URL (direct/Google Drive link to dt15_x36.cpk or a zip containing *.cpk) OR PES18_SHADER_CACHE_URL (prebuilt shader_cache.zip with shader_cache.cpp + its .incbin files)."
               exit 1
             fi
             GAME_DIR_ARG="$(pwd)/app/assets"
