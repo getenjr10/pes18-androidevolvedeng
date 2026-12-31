@@ -3,6 +3,8 @@ export const OPTION_KEYS = {
   RESOLUTION: 'resolution',
   FPS: 'fps',
   REPLAY_FPS: 'replay_fps',
+  MENU_AHEAD: 'menu_ahead',
+  PIPELINE_WAIT: 'pipeline_wait',
   ASPECT: 'aspect',
   MSAA: 'msaa',
   FXAA: 'fxaa',
@@ -63,6 +65,25 @@ export const ALL_OPTIONS: GameOptionDef[] = [
     def: 'auto',
     values: ['60', 'auto', '30'],
     labels: ['60 · sin bajón en replay', 'Automático 60/30', '30 · GPU lenta'],
+  },
+  {
+    key: OPTION_KEYS.MENU_AHEAD,
+    title: 'Fluidez del menú (club)',
+    def: 'true',
+    values: ['true', 'false'],
+    labels: ['Fluido · sin pausa de menú', 'Estricto · original (0 frames)'],
+  },
+  {
+    key: OPTION_KEYS.PIPELINE_WAIT,
+    title: 'Espera de shaders (ms)',
+    def: '50',
+    values: ['0', '33', '50', '100'],
+    labels: [
+      '0 ms · más fluido (pop-in)',
+      '33 ms · rápido',
+      '50 ms · equilibrado',
+      '100 ms · evita campo vacío',
+    ],
   },
   {
     key: OPTION_KEYS.ASPECT,
@@ -196,7 +217,8 @@ export function buildLaunchArguments(params: {
   args.push(`--pes18_cinematic_fps=${replayFps === '60' ? '60' : '30'}`);
   args.push(`--pes18_cinematic_hold_ms=${replayFps === '60' ? '250' : replayFps === 'auto' ? '500' : '1000'}`);
   args.push(`--renut_limiter_spin_hint=false`);
-  args.push(`--pes18_pipeline_wait_ms=100`);
+  args.push(`--pes18_menu_frames_ahead0=${getOptionValue(prefs, OPTION_KEYS.MENU_AHEAD) === 'false'}`);
+  args.push(`--pes18_pipeline_wait_ms=${getOptionValue(prefs, OPTION_KEYS.PIPELINE_WAIT)}`);
   args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
   args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
   args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);

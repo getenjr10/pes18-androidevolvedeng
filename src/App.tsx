@@ -235,6 +235,8 @@ export function App() {
         [OPTION_KEYS.RESOLUTION]: '720p',
         [OPTION_KEYS.FPS]: '60',
         [OPTION_KEYS.REPLAY_FPS]: 'auto',
+        [OPTION_KEYS.MENU_AHEAD]: 'true',
+        [OPTION_KEYS.PIPELINE_WAIT]: '50',
         [OPTION_KEYS.MSAA]: '1',
         [OPTION_KEYS.FXAA]: 'false',
         [OPTION_KEYS.CORES]: 'true',

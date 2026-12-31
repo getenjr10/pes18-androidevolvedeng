@@ -171,6 +171,8 @@ public final class LauncherActivity extends Activity {
             case GameOptions.RESOLUTION: return tr("Resolución", "Resolution", "Resolusi");
             case GameOptions.FPS: return tr("Imágenes por segundo", "Frame rate", "Target FPS");
             case GameOptions.REPLAY_FPS: return tr("FPS en repetición de gol", "Goal replay FPS", "FPS replay gol");
+            case GameOptions.MENU_AHEAD: return tr("Fluidez del menú (club)", "Menu smoothness (club select)", "Kelancaran menu (pilih klub)");
+            case GameOptions.PIPELINE_WAIT: return tr("Espera de shaders (ms)", "Shader wait limit (ms)", "Batas tunggu shader (ms)");
             case GameOptions.ASPECT: return tr("Imagen", "Aspect ratio", "Rasio layar");
             case GameOptions.MSAA: return tr("Suavizado extra", "Extra anti-aliasing", "Anti-aliasing ekstra");
             case GameOptions.FXAA: return tr("Suavizado del juego", "In-game anti-aliasing", "FXAA bawaan");
@@ -197,6 +199,12 @@ public final class LauncherActivity extends Activity {
             case GameOptions.REPLAY_FPS:
                 return id ? new String[] {"60 · tanpa drop replay", "Otomatis 60/30", "30 · GPU ringan"}
                           : new String[] {"60 · no replay drop", "Auto 60/30", "30 · slower GPU"};
+            case GameOptions.MENU_AHEAD:
+                return id ? new String[] {"Lancar · tanpa jeda menu", "Ketat · asli (0 frame)"}
+                          : new String[] {"Smooth · keep frame queue", "Strict · original (0 frames)"};
+            case GameOptions.PIPELINE_WAIT:
+                return id ? new String[] {"0 ms · paling lancar (muncul bertahap)", "33 ms · cepat", "50 ms · seimbang", "100 ms · cegah lapangan kosong"}
+                          : new String[] {"0 ms · smoothest (pop-in)", "33 ms · fast", "50 ms · balanced", "100 ms · avoids blank pitch"};
             case GameOptions.ASPECT:
                 return id ? new String[] {"16:9 asli", "Layar penuh"}
                           : new String[] {"Original 16:9", "Full screen"};
@@ -748,6 +756,8 @@ public final class LauncherActivity extends Activity {
         GameOptions.set(this, GameOptions.RESOLUTION, "720p");
         GameOptions.set(this, GameOptions.FPS, "60");
         GameOptions.set(this, GameOptions.REPLAY_FPS, "auto");
+        GameOptions.set(this, GameOptions.MENU_AHEAD, "true");
+        GameOptions.set(this, GameOptions.PIPELINE_WAIT, "50");
         GameOptions.set(this, GameOptions.MSAA, "1");
         GameOptions.set(this, GameOptions.FXAA, "false");
         GameOptions.set(this, GameOptions.CORES, "true");
