@@ -3322,8 +3322,13 @@ bool Pes18EncoderReadbackOn() {
   static const bool on = REXCVAR_GET(pes18_resolve_reinterpret_readback);
   return on;
 }
-// The time of the last write-back (steady clock, ns): the game thread's kicks wait for the render thread for 5 s after
-// one (pes2018-recomp's WaitAfterKick: 300 frames there).
+// The time of the last write-back (steady clock, ns): the game thread's kicks wait for the render thread briefly after
+// one (pes2018-recomp's WaitAfterKick was 5 s / 300 frames, which locked menus to 0 frames ahead for 5 s on Android;
+// pes18_resolve_kick_wait now guards the resolve kick itself). 0 disables the extra cooldown.
+REXCVAR_DEFINE_INT32(pes18_writeback_wait_ms, 250, "Renut",
+                     "Milliseconds after a resolve write-back during which kicks wait for the render thread "
+                     "(0: rely only on pes18_resolve_kick_wait; was hardcoded 5000 ms)")
+    .range(0, 10000);
 namespace {
 std::atomic<int64_t> g_pes18_last_writeback{0};
 }  // namespace
@@ -3331,9 +3336,12 @@ void Pes18NoteWriteBack() {
   g_pes18_last_writeback.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
 }
 bool Pes18RecentWriteBack() {
+  const int32_t wait_ms = REXCVAR_GET(pes18_writeback_wait_ms);
+  if (wait_ms <= 0)
+    return false;
   const int64_t last = g_pes18_last_writeback.load(std::memory_order_relaxed);
   return last && std::chrono::steady_clock::now().time_since_epoch().count() - last <
-                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::seconds(5)).count();
+                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::milliseconds(wait_ms)).count();
 }
 
 // PES18-NX (2026-12-23, the user's album: black shirts on the match menu, a wrong shirt number): the wait above starts
