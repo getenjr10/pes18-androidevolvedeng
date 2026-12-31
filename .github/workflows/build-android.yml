@@ -642,9 +642,14 @@ jobs:
               exit 1
             fi
             GAME_DIR_ARG="$(pwd)/app/assets"
-            echo "Generating Android SPIR-V shader cache via tools/android/shader_cache.sh ${GAME_DIR_ARG}..."
+            if ! command -v clang >/dev/null 2>&1 || ! command -v clang++ >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends clang
+            fi
+            rm -rf out/shader_cache/xenos_recomp
+            echo "Generating Android SPIR-V shader cache via tools/android/shader_cache.sh ${GAME_DIR_ARG} (CC=clang CXX=clang++)..."
             chmod +x tools/android/shader_cache.sh
-            bash tools/android/shader_cache.sh "${GAME_DIR_ARG}"
+            CC=clang CXX=clang++ CXXFLAGS="-fms-extensions" bash tools/android/shader_cache.sh "${GAME_DIR_ARG}"
             if [ ! -f "out/shader_cache/shader_cache.cpp" ]; then
               echo "::error::tools/android/shader_cache.sh finished without creating out/shader_cache/shader_cache.cpp."
               ls -la out/shader_cache 2>&1 || true
