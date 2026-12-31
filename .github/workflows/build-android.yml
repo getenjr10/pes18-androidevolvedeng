@@ -683,10 +683,26 @@ jobs:
                 printf '#ifndef FFMPEG_CONFIG_COMPONENTS_H\n#define FFMPEG_CONFIG_COMPONENTS_H\n#endif\n' > "${FFMPEG_DIR}/config_components.h"
               fi
             fi
+            echo "FFmpeg config*.h files present:"
+            find "${FFMPEG_DIR}" -maxdepth 3 -name 'config*.h' 2>/dev/null | sort || true
+            if [ -f "${FFMPEG_DIR}/config.h" ]; then
+              if grep -qE '^[[:space:]]*#define[[:space:]]+ARCH_X86(_32|_64)?[[:space:]]+1\b' "${FFMPEG_DIR}/config.h" \
+                || ! grep -qE '^[[:space:]]*#define[[:space:]]+ARCH_AARCH64[[:space:]]+1\b' "${FFMPEG_DIR}/config.h"; then
+                echo "Replacing non-ARM64 FFmpeg config.h..."
+                rm -f "${FFMPEG_DIR}/config.h"
+              fi
+            fi
             if [ ! -f "${FFMPEG_DIR}/config.h" ]; then
-              EXISTING_CFG="$(find "${FFMPEG_DIR}" -maxdepth 3 \( -name 'config_android*.h' -o -name 'config_arm64*.h' -o -name 'config_aarch64*.h' \) 2>/dev/null | head -n 1 || true)"
+              EXISTING_CFG=""
+              for CAND in $(find "${FFMPEG_DIR}" -maxdepth 3 \( -name 'config_android_arm64*.h' -o -name 'config_android_aarch64*.h' -o -name 'config_arm64*.h' -o -name 'config_aarch64*.h' \) 2>/dev/null | sort || true); do
+                if grep -qE '^[[:space:]]*#define[[:space:]]+ARCH_AARCH64[[:space:]]+1\b' "${CAND}" \
+                  && ! grep -qE '^[[:space:]]*#define[[:space:]]+ARCH_X86(_32|_64)?[[:space:]]+1\b' "${CAND}"; then
+                  EXISTING_CFG="${CAND}"
+                  break
+                fi
+              done
               if [ -n "${EXISTING_CFG}" ]; then
-                echo "Copying existing ARM64 config.h: ${EXISTING_CFG}"
+                echo "Copying verified ARM64 config.h: ${EXISTING_CFG}"
                 cp -f "${EXISTING_CFG}" "${FFMPEG_DIR}/config.h"
               else
                 echo "Generating Android ARM64 FFmpeg config.h..."
@@ -706,8 +722,11 @@ jobs:
                   '#define ARCH_AARCH64 1' \
                   '#define ARCH_ARM 0' \
                   '#define ARCH_X86 0' \
+                  '#define ARCH_X86_32 0' \
                   '#define ARCH_X86_64 0' \
                   '#define ARCH_PPC 0' \
+                  '#define ARCH_PPC64 0' \
+                  '#define HAVE_X86ASM 0' \
                   '#ifndef HAVE_ARMV8' \
                   '#define HAVE_ARMV8 1' \
                   '#endif' \
@@ -803,6 +822,8 @@ jobs:
                   '#endif' > "${FFMPEG_DIR}/config.h"
               fi
             fi
+            echo "Active FFmpeg config.h arch defines:"
+            grep -E 'ARCH_|HAVE_ARMV8|HAVE_NEON|HAVE_INLINE_ASM|HAVE_X86ASM' "${FFMPEG_DIR}/config.h" || true
           fi
 
           if [ "${{ steps.check.outputs.has_build_script }}" = "true" ]; then
