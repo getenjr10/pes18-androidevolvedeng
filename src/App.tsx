@@ -52,22 +52,90 @@ import { getStrings, loadUiLang, saveUiLang, type UiLang } from './core/i18n';
 import { Modal } from './components/Modal';
 import { GameView } from './components/GameView';
 
+type NavTab = 'home' | 'settings' | 'controls' | 'patch' | 'files' | 'gpu' | 'report';
+
 type ActiveModal =
   | { kind: 'none' }
   | { kind: 'option'; option: GameOptionDef }
-  | { kind: 'mods' }
-  | { kind: 'patch' }
-  | { kind: 'controls' }
-  | { kind: 'drivers' }
   | { kind: 'deleteDriver' }
   | { kind: 'gpuResult'; text: string }
-  | { kind: 'resetControls' }
-  | { kind: 'report' };
+  | { kind: 'resetControls' };
+
+interface BatteryLike {
+  level: number;
+  charging: boolean;
+  addEventListener: (type: string, listener: () => void) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+function NavIcon({ tab }: { tab: NavTab }) {
+  const cls = 'h-[18px] w-[18px] shrink-0';
+  switch (tab) {
+    case 'home':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+          <circle cx="9" cy="6" r="2" fill="currentColor" />
+          <circle cx="15" cy="12" r="2" fill="currentColor" />
+          <circle cx="10" cy="18" r="2" fill="currentColor" />
+        </svg>
+      );
+    case 'controls':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <rect x="2" y="6" width="20" height="12" rx="5" />
+          <path d="M6 12h4M8 10v4M15.5 11h.01M18 13h.01" />
+        </svg>
+      );
+    case 'patch':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+          <path d="m3 12 9 4.5 9-4.5" />
+          <path d="m3 16.5 9 4.5 9-4.5" />
+        </svg>
+      );
+    case 'files':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+        </svg>
+      );
+    case 'gpu':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <rect x="7" y="7" width="10" height="10" rx="2" />
+          <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
+        </svg>
+      );
+    case 'report':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cls} aria-hidden="true">
+          <path d="M12 3 2 20h20L12 3Z" />
+          <path d="M12 10v4M12 17h.01" />
+        </svg>
+      );
+  }
+}
+
+function formatClock(date: Date): string {
+  const h = String(date.getHours()).padStart(2, '0');
+  const m = String(date.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
 
 export function App() {
   const [uiLang, setUiLang] = useState<UiLang>(() => loadUiLang());
   const t = getStrings(uiLang);
 
+  const [tab, setTab] = useState<NavTab>('home');
   const [prefs, setPrefs] = useState<PrefsMap>(() => loadPrefs());
   const [importedDrivers, setImportedDrivers] = useState<DriverEntry[]>(() => loadImportedDrivers());
   const [gpuReport, setGpuReport] = useState<GpuReport | null>(() => parseGpuReport(loadPrefs().gpu_report));
@@ -84,14 +152,8 @@ export function App() {
   const [openEditorDirectly, setOpenEditorDirectly] = useState(false);
   const [touchSettings, setTouchSettings] = useState<TouchSettings>(() => loadTouchSettings());
   const [toast, setToast] = useState<string | null>(null);
-
-  const updateTouchSetting = <K extends keyof TouchSettings>(key: K, value: TouchSettings[K]) => {
-    setTouchSettings((prev) => {
-      const next = { ...prev, [key]: value };
-      saveTouchSettings(next);
-      return next;
-    });
-  };
+  const [clock, setClock] = useState<string>(() => formatClock(new Date()));
+  const [batteryPct, setBatteryPct] = useState<number | null>(null);
 
   const gameDirInputRef = useRef<HTMLInputElement | null>(null);
   const modsDirInputRef = useRef<HTMLInputElement | null>(null);
@@ -100,6 +162,44 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = uiLang;
   }, [uiLang]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(formatClock(new Date())), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryLike> };
+    if (!nav.getBattery) return;
+    let mounted = true;
+    let bat: BatteryLike | null = null;
+    const sync = () => {
+      if (mounted && bat) setBatteryPct(Math.round(bat.level * 100));
+    };
+    nav
+      .getBattery()
+      .then((b) => {
+        if (!mounted) return;
+        bat = b;
+        sync();
+        b.addEventListener('levelchange', sync);
+      })
+      .catch(() => {
+        // battery API unavailable
+      });
+    return () => {
+      mounted = false;
+      if (bat) bat.removeEventListener('levelchange', sync);
+    };
+  }, []);
+
+  const updateTouchSetting = <K extends keyof TouchSettings>(key: K, value: TouchSettings[K]) => {
+    setTouchSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      saveTouchSettings(next);
+      return next;
+    });
+  };
 
   const changeUiLang = (lang: UiLang) => {
     setUiLang(lang);
@@ -173,7 +273,6 @@ export function App() {
     }, 80);
   };
 
-  // Run initial GPU probe once on startup if missing (matches LauncherActivity.refresh)
   useEffect(() => {
     if (!gpuReport) {
       executeProbe(false);
@@ -204,6 +303,7 @@ export function App() {
   }, [gameScan, customMods, customLooseArchives]);
 
   const folderProblem = getFolderProblem(effectiveScan, uiLang);
+  const folderReady = gameScan !== null && folderProblem === null;
   const hasMex = hasArchive(effectiveScan, modsOff, 'dt20_mex_x36.cpk');
 
   const activeModsCount = effectiveMods.filter((m) => !modsOff.has(m.name)).length;
@@ -281,7 +381,6 @@ export function App() {
       saveImportedDrivers(nextList);
       updatePref('gpu_driver', entry.id);
       showToast(t.driverInstalledToast(entry.name));
-      setModal({ kind: 'none' });
       executeProbe(true);
     } catch (err) {
       showToast(t.driverImportErrorToast(err instanceof Error ? err.message : String(err)));
@@ -336,8 +435,21 @@ export function App() {
     driverChoices.push({ id: d.id, name: d.name });
   }
 
+  const navItems: Array<{ id: NavTab; label: string }> = [
+    { id: 'home', label: t.navHome },
+    { id: 'settings', label: t.navSettings },
+    { id: 'controls', label: t.navControls },
+    { id: 'patch', label: t.navPatch },
+    { id: 'files', label: t.navGameFiles },
+    { id: 'gpu', label: t.navGpu },
+    { id: 'report', label: t.navReport },
+  ];
+
+  const activeRes = resolveResolution(prefs, profile.resolution);
+  const activeFps = getOptionValue(prefs, OPTION_KEYS.FPS);
+
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#0b0b10] text-white">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#070B18] text-white md:flex-row">
       {/* Hidden native browser file/folder pickers */}
       <input
         ref={gameDirInputRef}
@@ -372,260 +484,626 @@ export function App() {
         }}
       />
 
-      {/* Fullscreen background from android/app/src/main/res/drawable-nodpi/background.jpg */}
+      {/* Fullscreen background with Blaugrana deep navy scrim & diagonal stripes */}
       <img
         src="/assets/background.jpg"
         alt=""
-        className="absolute inset-0 h-full w-full object-cover"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         draggable={false}
       />
-      <div className="absolute inset-0 bg-black/40" />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(110deg, rgba(6,10,24,0.92) 0%, rgba(7,14,34,0.72) 45%, rgba(0,48,100,0.52) 76%, rgba(110,0,48,0.52) 100%)',
+        }}
+      />
+      <div className="pes-stripes-bg pointer-events-none absolute inset-0" />
 
-      {/* Two-column LauncherActivity layout */}
-      <main className="relative z-10 flex h-full w-full flex-col gap-4 overflow-y-auto px-5 py-3 md:flex-row md:gap-5 md:overflow-hidden md:px-8 md:py-3.5 pes-scroll">
-        {/* Left column: header, folders card, PLAY, links */}
-        <section className="flex w-full shrink-0 flex-col md:h-full md:w-auto md:flex-[1.1] md:overflow-y-auto md:pr-1 pes-scroll justify-center">
-          {/* Header with compact ES/EN switcher */}
-          <div className="flex items-center gap-3.5">
+      {/* Slanted Left Sidebar (matches reference screenshot geometry in Blaugrana navy) */}
+      <aside className="relative z-20 flex w-full shrink-0 flex-col md:h-full md:w-[272px] lg:w-[292px]">
+        <div className="pes-sidebar flex h-full w-full flex-col border-b border-white/10 md:border-b-0">
+          {/* Brand Header */}
+          <div className="flex items-center gap-3 px-4 pt-3.5 pb-2.5 md:px-5 md:pt-5 md:pb-4">
             <img
               src="/assets/logo.png"
-              alt="PES 2018 Android Evolved"
-              className="h-[64px] w-[64px] shrink-0 object-contain sm:h-[78px] sm:w-[78px]"
+              alt="PES 2018 Evolved"
+              referrerPolicy="no-referrer"
+              className="h-11 w-11 shrink-0 rounded-xl object-contain md:h-12 md:w-12"
               draggable={false}
             />
             <div className="min-w-0 flex-1">
-              <h1 className="pes-title text-[19px] leading-tight text-white sm:text-[22px]">
-                PES 2018 ANDROID EVOLVED
-              </h1>
-              <p className="mt-0.5 text-[12px] text-white/70">{t.subtitle}</p>
+              <div className="pes-title truncate text-[21px] leading-none text-white md:text-[23px]">
+                PES <span className="text-[#E0245E]">2018</span>{' '}
+                <span className="text-[#3A8DDE]">GT</span>
+              </div>
+              <p className="mt-1 truncate text-[12px] text-white/65">
+                {folderReady ? t.homeReadyStatus : t.homeMissingStatus}
+              </p>
             </div>
+          </div>
+
+          {/* Navigation Items (horizontal strip on mobile portrait, vertical sidebar on landscape/desktop) */}
+          <nav
+            className="flex flex-row gap-1 overflow-x-auto px-2.5 pb-2.5 md:flex-1 md:flex-col md:gap-0.5 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:pt-1 md:pb-4 pes-scroll"
+            aria-label="Launcher navigation"
+          >
+            {navItems.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`flex min-h-[44px] shrink-0 cursor-pointer items-center gap-3 whitespace-nowrap rounded-xl px-3.5 text-left text-[14px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#EDBB00] md:min-h-[46px] md:rounded-none md:pl-5 md:pr-10 ${
+                    active
+                      ? 'pes-nav-active text-white'
+                      : 'text-white/75 hover:bg-white/8 hover:text-white'
+                  }`}
+                >
+                  <NavIcon tab={item.id} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Crisp Blaugrana diagonal seam line (desktop/landscape only) */}
+        <svg
+          className="pointer-events-none absolute top-0 right-0 hidden h-full w-[38px] md:block"
+          viewBox="0 0 38 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="fcbSeam" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#DC1450" />
+              <stop offset="50%" stopColor="#EDBB00" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#1B6FC2" />
+            </linearGradient>
+          </defs>
+          <line x1="37" y1="0" x2="2" y2="100" stroke="url(#fcbSeam)" strokeWidth="2.2" />
+        </svg>
+      </aside>
+
+      {/* Right Main Area */}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* Compact Top Utility Bar */}
+        <header className="flex shrink-0 items-center justify-between gap-4 px-4 py-2.5 md:px-7 md:pt-4 md:pb-2">
+          <p className="min-w-0 truncate text-[12px] font-medium text-white/70 md:text-[13px]">
+            {profile.describe()}
+          </p>
+
+          <div className="flex shrink-0 items-center gap-2.5">
+            {/* Compact ES | EN | ID Language Switcher */}
             <div
-              className="flex shrink-0 overflow-hidden rounded-[10px] border border-white/25 bg-black/45 text-[12px] font-bold"
+              className="flex shrink-0 items-center overflow-hidden rounded-full border border-white/20 bg-[#070C1B]/85 p-0.5 text-[11px] font-bold"
               role="group"
               aria-label={t.uiLangLabel}
             >
-              <button
-                type="button"
-                onClick={() => changeUiLang('es')}
-                className={`px-2 py-1.5 cursor-pointer transition-colors ${
-                  uiLang === 'es' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
-                }`}
-              >
-                ES
-              </button>
-              <button
-                type="button"
-                onClick={() => changeUiLang('en')}
-                className={`px-2 py-1.5 cursor-pointer transition-colors ${
-                  uiLang === 'en' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => changeUiLang('id')}
-                className={`px-2 py-1.5 cursor-pointer transition-colors ${
-                  uiLang === 'id' ? 'bg-[#FF3B30] text-white' : 'text-white/70 hover:text-white'
-                }`}
-              >
-                ID
-              </button>
+              {(['es', 'en', 'id'] as UiLang[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => changeUiLang(code)}
+                  className={`min-h-[30px] cursor-pointer whitespace-nowrap rounded-full px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#EDBB00] ${
+                    uiLang === code
+                      ? 'bg-[#A50044] text-white'
+                      : 'text-white/70 hover:text-white'
+                  }`}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+
+            {/* Live Clock & Battery Readout */}
+            <div className="hidden items-center gap-2 rounded-full border border-white/15 bg-[#070C1B]/80 px-3 py-1.5 text-[12px] font-semibold tabular-nums text-white/90 sm:flex">
+              {batteryPct !== null && (
+                <>
+                  <span>{batteryPct}%</span>
+                  <span className="text-white/30" aria-hidden="true">|</span>
+                </>
+              )}
+              <span>{clock}</span>
             </div>
           </div>
+        </header>
 
-          {/* FOLDERS Card */}
-          <div className="pes-card mt-2.5 px-4 py-3">
-            <div className="text-[12px] font-bold tracking-wide text-[#FF3B30]">{t.foldersTitle}</div>
-            <p className="mt-1 text-[13px] text-white/90 leading-snug">
-              {gameScan
-                ? folderProblem === null
-                  ? t.gameOk(gameScan.folderName, gameScan.foundCount)
-                  : `✗  ${folderProblem}`
-                : t.foldersDefaultHint}
-            </p>
-            <p className="mt-0.5 text-[13px] text-white/70 leading-snug">
-              {effectiveMods.length === 0
-                ? t.noModsIn(effectiveModsFolder)
-                : activeModsCount === 0
-                  ? t.modsAllOff
-                  : activeModsCount === 1
-                    ? t.modOneOn(singleActiveMod)
-                    : t.modsManyOn(activeModsCount, effectiveMods.length)}
-            </p>
-            <div className="mt-2.5 flex h-[44px] gap-2">
+        {/* Scrollable Content View */}
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-2 pb-5 md:px-8 md:pb-6 pes-scroll">
+          {tab === 'home' && (
+            <div className="my-auto flex w-full max-w-[680px] flex-col gap-4 py-4 md:ml-auto md:mr-6">
+              {/* Slanted Folder Status Card */}
               <button
                 type="button"
                 onClick={() => gameDirInputRef.current?.click()}
-                className="pes-btn flex-[1.35] px-3 text-[14px] font-bold text-white cursor-pointer"
+                className="pes-slant-card group w-full cursor-pointer rounded-2xl px-6 py-4 text-left focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
               >
-                {t.btnGameFolder}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'mods' })}
-                className="pes-btn flex-1 px-3 text-[14px] font-bold text-white cursor-pointer"
-              >
-                {t.btnMods}
-              </button>
-            </div>
-            {/* Quick PES 2018 JP–style Kontrol & Patch buttons */}
-            <div className="mt-2 flex h-[42px] gap-2">
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'controls' })}
-                className="pes-btn flex-1 flex items-center justify-center gap-2 border-[#EC008C]/55 bg-[#EC008C]/15 px-3 text-[14px] font-bold text-white hover:bg-[#EC008C]/25 cursor-pointer"
-              >
-                <span className="h-2.5 w-2.5 rounded-full bg-[#EC008C]" />
-                {t.btnControls}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'patch' })}
-                className="pes-btn flex-1 flex items-center justify-center gap-2 px-3 text-[14px] font-bold text-white cursor-pointer"
-              >
-                <span>{t.btnPatch}</span>
-                {effectiveMods.length > 0 && (
-                  <span className="rounded-md bg-[#EC008C]/25 px-1.5 py-0.5 text-[11px] font-bold text-[#FF8AD4]">
-                    {activeModsCount}/{effectiveMods.length}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Primary PLAY button */}
-          <button
-            type="button"
-            onClick={() => {
-              setOpenEditorDirectly(false);
-              setPlaying(true);
-            }}
-            className="pes-btn-primary mt-2.5 h-[56px] w-full text-[22px] font-bold text-white cursor-pointer"
-            title={folderProblem ? t.playTitleIncomplete : t.playTitleReady}
-          >
-            {t.btnPlay}
-          </button>
-
-          {/* Report & Channel buttons */}
-          <div className="mt-2 flex h-[42px] gap-2">
-            <button
-              type="button"
-              onClick={() => setModal({ kind: 'report' })}
-              className="pes-btn flex-1 px-3 text-[13px] font-bold text-white sm:text-[14px] cursor-pointer"
-            >
-              {t.btnReport}
-            </button>
-            <a
-              href={DEVELOPER_CHANNEL_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="pes-btn flex-[1.2] flex items-center justify-center px-3 text-[13px] font-bold text-white sm:text-[14px]"
-            >
-              {t.btnChannel}
-            </a>
-          </div>
-        </section>
-
-        {/* Right column: OPTIONS card */}
-        <section className="pes-card flex min-h-0 flex-1 flex-col px-4 py-3 md:h-full">
-          <div className="flex items-center justify-between">
-            <div className="text-[12px] font-bold tracking-wide text-[#FF3B30]">{t.optionsTitle}</div>
-          </div>
-          <p className="mt-0.5 text-[12px] text-white/60 truncate">{profile.describe()}</p>
-
-          <div className="mt-1.5 flex-1 overflow-y-auto pr-1 pes-scroll">
-            <div className="flex flex-col gap-[5px]">
-              {ALL_OPTIONS.map((o) => {
-                const v = getOptionValue(prefs, o.key);
-                let text = getLocalizedOptionLabel(o, v);
-                if (o.key === OPTION_KEYS.RESOLUTION && v === 'auto') {
-                  text += ` · ${resolveResolution(prefs, profile.resolution)}`;
-                }
-                return (
-                  <button
-                    key={o.key}
-                    type="button"
-                    onClick={() => setModal({ kind: 'option', option: o })}
-                    className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
+                <div className="pes-slant-inner flex items-center gap-4">
+                  <span
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full border ${
+                      folderReady
+                        ? 'border-[#3A8DDE]/60 bg-[#004D98]/45 text-[#7DC0FF]'
+                        : 'border-[#DC1450]/55 bg-[#A50044]/35 text-[#FF8DA8]'
+                    }`}
                   >
-                    <span className="text-[14px] text-white">{t.optionTitles[o.key]}</span>
-                    <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                      {text}  ›
+                    <NavIcon tab={folderReady ? 'files' : 'controls'} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[18px] font-bold leading-snug text-[#EDBB00]">
+                      {folderReady ? t.homeReadyTitle : t.homeNoFolderTitle}
+                    </div>
+                    <p className="mt-0.5 truncate text-[13px] text-white/75">
+                      {gameScan
+                        ? folderProblem === null
+                          ? t.gameOk(gameScan.folderName, gameScan.foundCount)
+                          : folderProblem
+                        : t.homeNoFolderSub}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[20px] font-bold text-white/55 transition-transform group-hover:translate-x-0.5 group-hover:text-white" aria-hidden="true">
+                    ›
+                  </span>
+                </div>
+              </button>
+
+              {/* Slanted Active Profile / Quick Config Card */}
+              <div className="pes-slant-card w-full rounded-2xl px-6 py-4">
+                <div className="pes-slant-inner flex flex-col gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold tracking-wide text-white/80">
+                      {t.homeConfigTitle}
                     </span>
-                  </button>
-                );
-              })}
+                    <button
+                      type="button"
+                      onClick={applySd845Preset}
+                      className="min-h-[34px] cursor-pointer whitespace-nowrap rounded-lg bg-[#004D98]/55 px-3 text-[12px] font-bold text-white transition-colors hover:bg-[#004D98]/85 focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
+                    >
+                      {t.preset845Row}
+                    </button>
+                  </div>
 
-              <div className="pt-3 pb-0.5 text-[12px] font-bold tracking-wide text-[#FF3B30]">{t.gpuTitle}</div>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'drivers' })}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.driverRow}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {driverLabel}  ›
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => executeProbe(true)}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.probeRow}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {probing ? t.probing : probeSummary(gpuReport, uiLang)}  ›
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={applySd845Preset}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.preset845Row}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {t.preset845Action}  ›
-                </span>
-              </button>
+                  {/* Horizontal Blaugrana accent bar */}
+                  <div className="h-[3px] w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: folderReady ? '100%' : '45%',
+                        background: 'linear-gradient(90deg, #A50044 0%, #EDBB00 50%, #004D98 100%)',
+                      }}
+                    />
+                  </div>
 
-              <div className="pt-3 pb-0.5 text-[12px] font-bold tracking-wide text-[#FF3B30]">{t.controlsTitle}</div>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'controls' })}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.btnControls}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {Math.round(touchSettings.opacity * 100)}%  ›
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'resetControls' })}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.touchButtonsRow}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {t.resetLabel}  ›
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => showToast(t.physicalPadToast)}
-                className="pes-row flex w-full items-center justify-between gap-3 px-3 py-[9px] text-left cursor-pointer"
-              >
-                <span className="text-[14px] text-white">{t.physicalPadRow}</span>
-                <span className="text-right text-[13px] font-bold text-[#FF8A80]">
-                  {t.autoDetected}  ›
-                </span>
-              </button>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] tabular-nums text-white/80">
+                    <span>{activeRes}</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span>{activeFps} FPS</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="truncate">{driverLabel}</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span>
+                      {t.btnPatch} {activeModsCount}/{effectiveMods.length}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Slanted Action Buttons */}
+              <div className="mt-1 flex flex-col gap-3 sm:flex-row sm:items-stretch">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenEditorDirectly(false);
+                    setPlaying(true);
+                  }}
+                  title={folderProblem ? t.playTitleIncomplete : t.playTitleReady}
+                  className="pes-slant-btn-primary flex min-h-[58px] flex-[1.2] cursor-pointer items-center justify-center px-6 text-[20px] font-bold text-white focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
+                >
+                  <span className="pes-slant-inner flex items-center gap-2.5 whitespace-nowrap">
+                    <span aria-hidden="true">▶</span>
+                    <span>{t.btnPlay}</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => gameDirInputRef.current?.click()}
+                  className="pes-slant-btn-secondary flex min-h-[58px] flex-1 cursor-pointer items-center justify-center px-6 text-[17px] font-bold text-[#7DC0FF] focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
+                >
+                  <span className="pes-slant-inner whitespace-nowrap">{t.btnGameFolder}</span>
+                </button>
+              </div>
             </div>
-          </div>
-        </section>
-      </main>
+          )}
 
-      {/* Modals */}
+          {tab === 'settings' && (
+            <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="pes-title text-[24px] leading-none text-white">{t.optionsTitle}</h2>
+                  <button
+                    type="button"
+                    onClick={applySd845Preset}
+                    className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-[13px] font-bold text-white hover:brightness-110 focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
+                  >
+                    {t.preset845Row}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {ALL_OPTIONS.map((o) => {
+                    const v = getOptionValue(prefs, o.key);
+                    let text = getLocalizedOptionLabel(o, v);
+                    if (o.key === OPTION_KEYS.RESOLUTION && v === 'auto') {
+                      text += ` · ${activeRes}`;
+                    }
+                    return (
+                      <button
+                        key={o.key}
+                        type="button"
+                        onClick={() => setModal({ kind: 'option', option: o })}
+                        className="pes-row flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-[#EDBB00]"
+                      >
+                        <span className="text-[14px] font-medium text-white">{t.optionTitles[o.key]}</span>
+                        <span className="text-right text-[13px] font-bold text-[#7DC0FF]">
+                          {text} ›
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'controls' && (
+            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="pes-title text-[24px] leading-none text-white">{t.controlsModalTitle}</h2>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setModal({ kind: 'resetControls' })}
+                      className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl px-3.5 text-[13px] font-semibold text-[#FF8DA8] hover:bg-white/10"
+                    >
+                      {t.reset}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenEditorDirectly(true);
+                        setPlaying(true);
+                      }}
+                      className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-[13px] font-bold text-white hover:brightness-110"
+                    >
+                      {t.editLayoutBtn}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-white/10">
+                  <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-3">
+                    <span className="text-[14px] font-medium text-white">{t.showControlsLabel}</span>
+                    <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={touchSettings.showControls}
+                        onChange={(e) => updateTouchSetting('showControls', e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#DC1450]" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+
+                  <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-medium text-white">{t.sprintOnEdgeLabel}</div>
+                      <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.sprintOnEdgeDesc}</p>
+                    </div>
+                    <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={touchSettings.sprintOnEdge}
+                        onChange={(e) => updateTouchSetting('sprintOnEdge', e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#DC1450]" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+
+                  <label className="flex min-h-[54px] cursor-pointer items-center justify-between gap-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-medium text-white">{t.touchWithGamepadLabel}</div>
+                      <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.touchWithGamepadDesc}</p>
+                    </div>
+                    <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={!touchSettings.hideWithGamepad}
+                        onChange={(e) => updateTouchSetting('hideWithGamepad', !e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#1B6FC2]" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+
+                  <div className="py-3.5">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[14px] font-medium text-white">{t.allButtonsOpacity}</span>
+                      <span className="text-[14px] font-bold tabular-nums text-[#EDBB00]">
+                        {Math.round(touchSettings.opacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={100}
+                      value={Math.round(touchSettings.opacity * 100)}
+                      onChange={(e) => updateTouchSetting('opacity', Number(e.target.value) / 100)}
+                      className="w-full cursor-pointer accent-[#DC1450]"
+                    />
+                  </div>
+
+                  <label className="flex min-h-[50px] cursor-pointer items-center justify-between gap-4 py-2.5">
+                    <span className="text-[14px] text-white/90">{t.floatingStick}</span>
+                    <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={touchSettings.floating}
+                        onChange={(e) => updateTouchSetting('floating', e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#1B6FC2]" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+
+                  <label className="flex min-h-[50px] cursor-pointer items-center justify-between gap-4 py-2.5">
+                    <span className="text-[14px] text-white/90">{t.haptics}</span>
+                    <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
+                      <input
+                        type="checkbox"
+                        checked={touchSettings.haptics}
+                        onChange={(e) => updateTouchSetting('haptics', e.target.checked)}
+                        className="peer sr-only"
+                      />
+                      <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#1B6FC2]" />
+                      <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'patch' && (
+            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="pes-title text-[24px] leading-none text-white">
+                      {t.patchModalTitle(effectiveModsFolder)}
+                    </h2>
+                    <p className="mt-1.5 text-[13px] text-white/65">
+                      {t.patchHint} · {t.patchCountLabel(activeModsCount, effectiveMods.length)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {customMods !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomMods(null);
+                          setCustomModsFolder(null);
+                          setCustomLooseArchives([]);
+                        }}
+                        className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold text-[#7DC0FF] hover:bg-white/10"
+                      >
+                        {t.gameFolderDefault}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => modsDirInputRef.current?.click()}
+                      className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-[13px] font-bold text-white hover:brightness-110"
+                    >
+                      {t.chooseOtherFolder}
+                    </button>
+                  </div>
+                </div>
+
+                {effectiveMods.length === 0 ? (
+                  <p className="mt-4 rounded-xl bg-white/5 px-4 py-5 text-[14px] leading-relaxed text-white/75">
+                    {t.noModsMessagePrefix}
+                    <code className="font-mono text-[#EDBB00]">.cpk</code>
+                    {t.noModsMessageSuffix}
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-col gap-2">
+                    {effectiveMods.map((m) => {
+                      const enabled = !modsOff.has(m.name);
+                      return (
+                        <label
+                          key={m.name}
+                          className="pes-row flex min-h-[56px] cursor-pointer items-center justify-between gap-3 px-4 py-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-[14px] font-semibold text-white">{m.name}</div>
+                            <div className="text-[12px] tabular-nums text-white/60">
+                              {m.files} {m.files === 1 ? t.fileSingular : t.filePlural} ·{' '}
+                              {Math.round(m.bytes / (1024 * 1024))} MB
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={enabled}
+                            onChange={(e) => toggleMod(m.name, e.target.checked)}
+                            className="h-5 w-5 shrink-0 cursor-pointer accent-[#DC1450]"
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'files' && (
+            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <h2 className="pes-title text-[24px] leading-none text-white">{t.foldersTitle}</h2>
+                <p className="mt-2.5 text-[14px] leading-relaxed text-white/85">
+                  {gameScan
+                    ? folderProblem === null
+                      ? t.gameOk(gameScan.folderName, gameScan.foundCount)
+                      : folderProblem
+                    : t.foldersDefaultHint}
+                </p>
+                <p className="mt-1.5 text-[13px] text-white/65">
+                  {effectiveMods.length === 0
+                    ? t.noModsIn(effectiveModsFolder)
+                    : activeModsCount === 0
+                      ? t.modsAllOff
+                      : activeModsCount === 1
+                        ? t.modOneOn(singleActiveMod)
+                        : t.modsManyOn(activeModsCount, effectiveMods.length)}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => gameDirInputRef.current?.click()}
+                    className="pes-btn-primary min-h-[46px] cursor-pointer px-5 text-[14px] font-bold text-white"
+                  >
+                    {t.btnGameFolder}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('patch')}
+                    className="pes-btn min-h-[46px] cursor-pointer px-5 text-[14px] font-bold text-white"
+                  >
+                    {t.btnPatch}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'gpu' && (
+            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="pes-title text-[24px] leading-none text-white">{t.driverModalTitle}</h2>
+                    <p className="mt-1 text-[13px] text-white/65">{profile.describe()}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => executeProbe(true)}
+                      className="pes-btn min-h-[40px] cursor-pointer whitespace-nowrap px-4 text-[13px] font-bold text-white"
+                    >
+                      {probing ? t.probing : probeSummary(gpuReport, uiLang)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => driverZipInputRef.current?.click()}
+                      className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-[13px] font-bold text-white hover:brightness-110"
+                    >
+                      {t.importZip}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {driverChoices.map((choice) => {
+                    const checked = currentDriverId === choice.id;
+                    return (
+                      <button
+                        key={choice.id}
+                        type="button"
+                        onClick={() => updatePref('gpu_driver', choice.id)}
+                        className={`pes-row flex min-h-[50px] w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left ${
+                          checked ? '!border-[#EDBB00]/70 !bg-[#004D98]/35' : ''
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                            checked ? 'border-[#EDBB00]' : 'border-white/40'
+                          }`}
+                        >
+                          {checked && <span className="h-2 w-2 rounded-full bg-[#EDBB00]" />}
+                        </span>
+                        <span className="text-[14px] font-medium text-white">{choice.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {importedDrivers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setModal({ kind: 'deleteDriver' })}
+                    className="mt-3 min-h-[40px] cursor-pointer rounded-xl px-3 text-[13px] font-semibold text-[#FF8DA8] hover:bg-white/10"
+                  >
+                    {t.deleteOne}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'report' && (
+            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
+              <div className="pes-card px-5 py-4">
+                <h2 className="pes-title text-[24px] leading-none text-white">{t.reportModalTitle}</h2>
+                <p className="mt-2 text-[14px] leading-relaxed text-white/85">{t.reportModalBody1}</p>
+                <p className="mt-1.5 text-[13px] text-white/65">{t.reportModalBody2}</p>
+                <pre className="mt-3 max-h-52 overflow-auto rounded-xl border border-white/10 bg-[#050812]/85 p-3 font-mono text-[11px] text-white/75 pes-scroll">
+                  {issueReport.body}
+                </pre>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <a
+                    href={issueReport.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => {
+                      void copyText(issueReport.fullText);
+                    }}
+                    className="pes-btn-primary inline-flex min-h-[44px] items-center justify-center px-5 text-[14px] font-bold text-white"
+                  >
+                    {t.openGitHub}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => downloadReport(issueReport.fullText)}
+                    className="pes-btn min-h-[44px] cursor-pointer px-4 text-[14px] font-semibold text-white"
+                  >
+                    {t.shareFile}
+                  </button>
+                  <a
+                    href={DEVELOPER_CHANNEL_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="pes-btn inline-flex min-h-[44px] items-center justify-center px-4 text-[14px] font-semibold text-[#7DC0FF]"
+                  >
+                    {t.btnChannel}
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Option Selector Modal */}
       {modal.kind === 'option' && (
         <Modal
           title={t.optionTitles[modal.option.key]}
@@ -634,7 +1112,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setModal({ kind: 'none' })}
-              className="rounded-lg px-4 py-1.5 text-sm text-white/80 hover:bg-white/10"
+              className="min-h-[40px] cursor-pointer rounded-xl px-4 text-sm text-white/80 hover:bg-white/10"
             >
               {t.cancel}
             </button>
@@ -651,296 +1129,18 @@ export function App() {
                     setOption(modal.option.key, val);
                     setModal({ kind: 'none' });
                   }}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
-                    checked ? 'bg-white/15 text-white' : 'hover:bg-white/10 text-white/85'
+                  className={`flex min-h-[46px] cursor-pointer items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors ${
+                    checked ? 'bg-[#004D98]/40 text-white' : 'text-white/85 hover:bg-white/10'
                   }`}
                 >
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                      checked ? 'border-[#FF3B30]' : 'border-white/40'
+                      checked ? 'border-[#EDBB00]' : 'border-white/40'
                     }`}
                   >
-                    {checked && <span className="h-2 w-2 rounded-full bg-[#FF3B30]" />}
+                    {checked && <span className="h-2 w-2 rounded-full bg-[#EDBB00]" />}
                   </span>
                   <span>{t.optionLabels[modal.option.key][idx]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Modal>
-      )}
-
-      {(modal.kind === 'mods' || modal.kind === 'patch') && (
-        <Modal
-          title={
-            modal.kind === 'patch'
-              ? t.patchModalTitle(effectiveModsFolder)
-              : t.modsModalTitle(effectiveModsFolder)
-          }
-          onClose={() => setModal({ kind: 'none' })}
-          footer={
-            <>
-              {customMods !== null && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomMods(null);
-                    setCustomModsFolder(null);
-                    setCustomLooseArchives([]);
-                  }}
-                  className="mr-auto rounded-lg px-3 py-1.5 text-sm text-[#FF8A80] hover:bg-white/10"
-                >
-                  {t.gameFolderDefault}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => modsDirInputRef.current?.click()}
-                className="rounded-lg bg-white/10 px-3.5 py-1.5 text-sm text-white hover:bg-white/20"
-              >
-                {t.chooseOtherFolder}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'none' })}
-                className="rounded-lg bg-[#D32F2F] px-4 py-1.5 text-sm font-bold text-white hover:brightness-110"
-              >
-                {t.done}
-              </button>
-            </>
-          }
-        >
-          {modal.kind === 'patch' && (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/75">
-              <span>{t.patchHint}</span>
-              <span className="shrink-0 font-bold text-[#FF8AD4]">
-                {t.patchCountLabel(activeModsCount, effectiveMods.length)}
-              </span>
-            </div>
-          )}
-          {effectiveMods.length === 0 ? (
-            <p className="text-white/80 leading-relaxed">
-              {t.noModsMessagePrefix}
-              <code className="text-white">.cpk</code>
-              {t.noModsMessageSuffix}
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {effectiveMods.map((m) => {
-                const enabled = !modsOff.has(m.name);
-                return (
-                  <label
-                    key={m.name}
-                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2.5 hover:bg-white/10"
-                  >
-                    <div>
-                      <div className="font-semibold text-white">{m.name}</div>
-                      <div className="text-xs text-white/60">
-                        {m.files} {m.files === 1 ? t.fileSingular : t.filePlural} ·{' '}
-                        {Math.round(m.bytes / (1024 * 1024))} MB
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={enabled}
-                      onChange={(e) => toggleMod(m.name, e.target.checked)}
-                      className="h-4 w-4 accent-[#EC008C]"
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {modal.kind === 'controls' && (
-        <Modal
-          title={t.controlsModalTitle}
-          onClose={() => setModal({ kind: 'none' })}
-          maxWidthClass="max-w-lg"
-          footer={
-            <>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'resetControls' })}
-                className="mr-auto rounded-lg px-3 py-1.5 text-sm text-[#FF8A80] hover:bg-white/10 cursor-pointer"
-              >
-                {t.reset}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setModal({ kind: 'none' });
-                  setOpenEditorDirectly(true);
-                  setPlaying(true);
-                }}
-                className="rounded-lg bg-[#2ECC71] px-4 py-1.5 text-sm font-bold text-[#0b1f12] hover:brightness-110 cursor-pointer"
-              >
-                {t.editLayoutBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'none' })}
-                className="rounded-lg bg-white/15 px-4 py-1.5 text-sm font-bold text-white hover:bg-white/25 cursor-pointer"
-              >
-                {t.done}
-              </button>
-            </>
-          }
-        >
-          <div className="divide-y divide-white/10">
-            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <span className="text-[15px] font-medium text-white">{t.showControlsLabel}</span>
-              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
-                <input
-                  type="checkbox"
-                  checked={touchSettings.showControls}
-                  onChange={(e) => updateTouchSetting('showControls', e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
-                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-
-            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <div className="min-w-0">
-                <div className="text-[15px] font-medium text-white">{t.sprintOnEdgeLabel}</div>
-                <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.sprintOnEdgeDesc}</p>
-              </div>
-              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
-                <input
-                  type="checkbox"
-                  checked={touchSettings.sprintOnEdge}
-                  onChange={(e) => updateTouchSetting('sprintOnEdge', e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
-                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-
-            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <div className="min-w-0">
-                <div className="text-[15px] font-medium text-white">{t.touchWithGamepadLabel}</div>
-                <p className="mt-0.5 text-[12px] leading-snug text-white/60">{t.touchWithGamepadDesc}</p>
-              </div>
-              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
-                <input
-                  type="checkbox"
-                  checked={!touchSettings.hideWithGamepad}
-                  onChange={(e) => updateTouchSetting('hideWithGamepad', !e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
-                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-
-            <div className="py-3">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[15px] font-medium text-white">{t.allButtonsOpacity}</span>
-                <span className="text-[14px] font-bold text-[#FF6EC7]">
-                  {Math.round(touchSettings.opacity * 100)}%
-                </span>
-              </div>
-              <input
-                type="range"
-                min={15}
-                max={100}
-                value={Math.round(touchSettings.opacity * 100)}
-                onChange={(e) => updateTouchSetting('opacity', Number(e.target.value) / 100)}
-                className="w-full accent-[#EC008C] cursor-pointer"
-              />
-            </div>
-
-            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <span className="text-[14px] text-white/90">{t.floatingStick}</span>
-              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
-                <input
-                  type="checkbox"
-                  checked={touchSettings.floating}
-                  onChange={(e) => updateTouchSetting('floating', e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
-                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-
-            <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
-              <span className="text-[14px] text-white/90">{t.haptics}</span>
-              <span className="relative inline-flex h-6 w-11 shrink-0 items-center">
-                <input
-                  type="checkbox"
-                  checked={touchSettings.haptics}
-                  onChange={(e) => updateTouchSetting('haptics', e.target.checked)}
-                  className="peer sr-only"
-                />
-                <span className="h-6 w-11 rounded-full bg-white/20 transition-colors peer-checked:bg-[#EC008C]" />
-                <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
-              </span>
-            </label>
-          </div>
-        </Modal>
-      )}
-
-      {modal.kind === 'drivers' && (
-        <Modal
-          title={t.driverModalTitle}
-          onClose={() => setModal({ kind: 'none' })}
-          footer={
-            <>
-              {importedDrivers.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setModal({ kind: 'deleteDriver' })}
-                  className="mr-auto rounded-lg px-3 py-1.5 text-sm text-[#FF8A80] hover:bg-white/10"
-                >
-                  {t.deleteOne}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => driverZipInputRef.current?.click()}
-                className="rounded-lg bg-white/10 px-3.5 py-1.5 text-sm text-white hover:bg-white/20"
-              >
-                {t.importZip}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'none' })}
-                className="rounded-lg px-4 py-1.5 text-sm text-white/80 hover:bg-white/10"
-              >
-                {t.close}
-              </button>
-            </>
-          }
-        >
-          <div className="flex flex-col gap-1">
-            {driverChoices.map((choice) => {
-              const checked = currentDriverId === choice.id;
-              return (
-                <button
-                  key={choice.id}
-                  type="button"
-                  onClick={() => {
-                    updatePref('gpu_driver', choice.id);
-                    setModal({ kind: 'none' });
-                  }}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${
-                    checked ? 'bg-white/15 text-white' : 'hover:bg-white/10 text-white/85'
-                  }`}
-                >
-                  <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                      checked ? 'border-[#FF3B30]' : 'border-white/40'
-                    }`}
-                  >
-                    {checked && <span className="h-2 w-2 rounded-full bg-[#FF3B30]" />}
-                  </span>
-                  <span>{choice.name}</span>
                 </button>
               );
             })}
@@ -956,7 +1156,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setModal({ kind: 'none' })}
-              className="rounded-lg px-4 py-1.5 text-sm text-white/80 hover:bg-white/10"
+              className="min-h-[40px] cursor-pointer rounded-xl px-4 text-sm text-white/80 hover:bg-white/10"
             >
               {t.cancel}
             </button>
@@ -968,7 +1168,7 @@ export function App() {
                 key={d.id}
                 type="button"
                 onClick={() => removeDriver(d)}
-                className="rounded-lg px-3 py-2.5 text-left text-white hover:bg-white/10"
+                className="min-h-[46px] cursor-pointer rounded-xl px-3.5 py-2.5 text-left text-white hover:bg-[#A50044]/35"
               >
                 {d.name}
               </button>
@@ -985,7 +1185,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setModal({ kind: 'none' })}
-              className="rounded-lg bg-[#D32F2F] px-4 py-1.5 text-sm font-bold text-white hover:brightness-110"
+              className="min-h-[40px] cursor-pointer rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-sm font-bold text-white hover:brightness-110"
             >
               {t.understood}
             </button>
@@ -1004,7 +1204,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setModal({ kind: 'none' })}
-                className="rounded-lg px-4 py-1.5 text-sm text-white/80 hover:bg-white/10"
+                className="min-h-[40px] cursor-pointer rounded-xl px-4 text-sm text-white/80 hover:bg-white/10"
               >
                 {t.cancel}
               </button>
@@ -1015,7 +1215,7 @@ export function App() {
                   setModal({ kind: 'none' });
                   showToast(t.touchResetToast);
                 }}
-                className="rounded-lg bg-[#D32F2F] px-4 py-1.5 text-sm font-bold text-white hover:brightness-110"
+                className="min-h-[40px] cursor-pointer rounded-xl bg-[#A50044] px-4 text-sm font-bold text-white hover:brightness-110"
               >
                 {t.reset}
               </button>
@@ -1026,55 +1226,12 @@ export function App() {
         </Modal>
       )}
 
-      {modal.kind === 'report' && (
-        <Modal
-          title={t.reportModalTitle}
-          onClose={() => setModal({ kind: 'none' })}
-          maxWidthClass="max-w-xl"
-          footer={
-            <>
-              <button
-                type="button"
-                onClick={() => downloadReport(issueReport.fullText)}
-                className="mr-auto rounded-lg bg-white/10 px-3.5 py-1.5 text-sm text-white hover:bg-white/20"
-              >
-                {t.shareFile}
-              </button>
-              <button
-                type="button"
-                onClick={() => setModal({ kind: 'none' })}
-                className="rounded-lg px-4 py-1.5 text-sm text-white/80 hover:bg-white/10"
-              >
-                {t.cancel}
-              </button>
-              <a
-                href={issueReport.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => {
-                  void copyText(issueReport.fullText);
-                }}
-                className="rounded-lg bg-[#D32F2F] px-4 py-1.5 text-sm font-bold text-white hover:brightness-110"
-              >
-                {t.openGitHub}
-              </a>
-            </>
-          }
-        >
-          <p className="leading-relaxed text-white/85">{t.reportModalBody1}</p>
-          <p className="mt-2 leading-relaxed text-white/70">{t.reportModalBody2}</p>
-          <pre className="mt-3 max-h-44 overflow-auto rounded-lg border border-white/10 bg-black/40 p-2.5 font-mono text-[11px] text-white/75 pes-scroll">
-            {issueReport.body}
-          </pre>
-        </Modal>
-      )}
-
       {/* Play / Touch controls editor screen */}
       {playing && (
         <GameView
           launchArgs={launchArgs}
-          resolution={resolveResolution(prefs, profile.resolution)}
-          targetFps={getOptionValue(prefs, OPTION_KEYS.FPS)}
+          resolution={activeRes}
+          targetFps={activeFps}
           initialStretch={getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}
           initialShowFps={getOptionValue(prefs, OPTION_KEYS.SHOW_FPS) === 'true'}
           initialEditing={openEditorDirectly}
@@ -1091,7 +1248,7 @@ export function App() {
 
       {/* Lightweight toast notification */}
       {toast && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-white/20 bg-[#12161e]/95 px-4 py-2 text-[13px] text-white shadow-xl">
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-[#EDBB00]/35 bg-[#090F22]/96 px-4 py-2 text-[13px] text-white shadow-xl">
           {toast}
         </div>
       )}

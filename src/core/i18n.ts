@@ -166,6 +166,20 @@ export interface TranslationStrings {
   allButtonsOpacity: string;
   editLayoutBtn: string;
   sprintEdgeBadge: string;
+  // Sidebar navigation & slanted home hero
+  navHome: string;
+  navSettings: string;
+  navControls: string;
+  navPatch: string;
+  navGameFiles: string;
+  navGpu: string;
+  navReport: string;
+  homeNoFolderTitle: string;
+  homeNoFolderSub: string;
+  homeReadyTitle: string;
+  homeConfigTitle: string;
+  homeMissingStatus: string;
+  homeReadyStatus: string;
 }
 
 const ES: TranslationStrings = {
@@ -364,6 +378,19 @@ const ES: TranslationStrings = {
   allButtonsOpacity: 'Transparencia de los botones',
   editLayoutBtn: 'Editar posición',
   sprintEdgeBadge: 'SPRINT',
+  navHome: 'Inicio',
+  navSettings: 'Opciones',
+  navControls: 'Controles',
+  navPatch: 'Patch',
+  navGameFiles: 'Archivos',
+  navGpu: 'Driver GPU',
+  navReport: 'Reporte',
+  homeNoFolderTitle: 'Sin carpeta del juego',
+  homeNoFolderSub: 'Toca para elegir la carpeta pes18',
+  homeReadyTitle: 'Carpeta lista',
+  homeConfigTitle: 'Perfil activo',
+  homeMissingStatus: 'Archivos no encontrados',
+  homeReadyStatus: 'Listo para jugar',
 };
 
 const EN: TranslationStrings = {
@@ -562,6 +589,19 @@ const EN: TranslationStrings = {
   allButtonsOpacity: 'All buttons transparency',
   editLayoutBtn: 'Edit layout',
   sprintEdgeBadge: 'SPRINT',
+  navHome: 'Home',
+  navSettings: 'Settings',
+  navControls: 'Controls',
+  navPatch: 'Patch',
+  navGameFiles: 'Game files',
+  navGpu: 'GPU Driver',
+  navReport: 'Report',
+  homeNoFolderTitle: 'No game folder yet',
+  homeNoFolderSub: 'Tap to choose your pes18 folder',
+  homeReadyTitle: 'Game folder ready',
+  homeConfigTitle: 'Active profile',
+  homeMissingStatus: 'Game files not found',
+  homeReadyStatus: 'Ready to play',
 };
 
 const ID: TranslationStrings = {
@@ -762,6 +802,19 @@ const ID: TranslationStrings = {
   allButtonsOpacity: 'Transparansi semua tombol',
   editLayoutBtn: 'Atur kontrol',
   sprintEdgeBadge: 'LARI',
+  navHome: 'Beranda',
+  navSettings: 'Pengaturan',
+  navControls: 'Kontrol',
+  navPatch: 'Patch',
+  navGameFiles: 'File game',
+  navGpu: 'Driver GPU',
+  navReport: 'Laporan',
+  homeNoFolderTitle: 'Belum ada folder game',
+  homeNoFolderSub: 'Ketuk untuk memilih folder pes18',
+  homeReadyTitle: 'Folder game siap',
+  homeConfigTitle: 'Profil aktif',
+  homeMissingStatus: 'File game tidak ditemukan',
+  homeReadyStatus: 'Siap dimainkan',
 };
 
 export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN, id: ID };

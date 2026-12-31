@@ -4,24 +4,53 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import java.text.SimpleDateFormat;
 import java.util.*;
 
-/** El lanzador, con el estilo de los otros ports: carpetas y JUGAR a la izquierda, opciones y driver a la derecha. */
+/** Peluncur PES 2018 Android Evolved bergaya miring (Blaugrana / Barcelona merah-biru). */
 public final class LauncherActivity extends Activity {
-    private static final int PICK_DRIVER = 1, ASK_ACCESS = 2, ACCENT = 0xFFFF3B30;
+    private static final int PICK_DRIVER = 1, ASK_ACCESS = 2;
+    private static final int FCB_NAVY = 0xFF070B18;
+    private static final int FCB_NAVY_CARD = 0xDA080E20;
+    private static final int FCB_BLUE = 0xFF004D98;
+    private static final int FCB_BLUE_BRIGHT = 0xFF3A8DDE;
+    private static final int FCB_BLUE_LIGHT = 0xFF7DC0FF;
+    private static final int FCB_GARNET = 0xFFA50044;
+    private static final int FCB_GARNET_BRIGHT = 0xFFDC1450;
+    private static final int FCB_GOLD = 0xFFEDBB00;
+
     static final String CHANNEL = "https://www.youtube.com/@daniel54bhp";
+
+    private static final String TAB_HOME = "home";
+    private static final String TAB_SETTINGS = "settings";
+    private static final String TAB_CONTROLS = "controls";
+    private static final String TAB_PATCH = "patch";
+    private static final String TAB_FILES = "files";
+    private static final String TAB_GPU = "gpu";
+    private static final String TAB_REPORT = "report";
+
     private final Handler main = new Handler(Looper.getMainLooper());
-    private TextView status, modsStatus, subtitleView, foldersTitleView, optionsTitleView;
-    private Button play, access, gameBtn, modsBtn, kontrolBtn, patchBtn, reportBtn, channelBtn;
+    private final Runnable clockTick = new Runnable() {
+        @Override public void run() {
+            updateClockAndBattery();
+            main.postDelayed(this, 30000);
+        }
+    };
+
+    private TextView brandStatusView, phoneView, clockBatteryView;
     private Button langEsBtn, langEnBtn, langIdBtn;
-    private LinearLayout folders, options;
+    private LinearLayout navList, contentHost;
+    private final Map<String, TextView> navButtons = new LinkedHashMap<>();
+
     private String uiLang;
+    private String activeTab = TAB_HOME;
     private boolean probing;
 
     @Override protected void onCreate(Bundle saved) {
@@ -29,6 +58,38 @@ public final class LauncherActivity extends Activity {
         uiLang = loadUiLang();
         setContentView(build());
         immersive();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        main.removeCallbacks(clockTick);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        main.removeCallbacks(clockTick);
+        main.post(clockTick);
+        refresh();
+        String crash = Diagnostics.unreportedCrash(this);
+        if (crash == null) return;
+        Diagnostics.acknowledge(this);
+        if (GpuDrivers.diedStarting(this) && GpuDrivers.tryOther(this)) {
+            refresh();
+            new AlertDialog.Builder(this)
+                    .setTitle(tr("El juego se cerró al arrancar", "Game closed on startup", "Game keluar saat mulai"))
+                    .setMessage(tr("La próxima vez se usará otro driver de la GPU: ", "Next launch will try another GPU driver: ", "Peluncuran berikutnya akan mencoba driver GPU lain: ")
+                            + GpuDrivers.describe(this) + tr(". Vuelve a tocar JUGAR.", ". Tap PLAY again.", ". Ketuk MAIN lagi."))
+                    .setPositiveButton(tr("Entendido", "Got it", "Mengerti"), null)
+                    .setNeutralButton(tr("Reportar", "Report", "Laporkan"), (d, w) -> report(crash)).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(tr("El juego se cerró", "Game closed", "Game berhenti"))
+                .setMessage(crash + tr(".\n\n¿Quieres enviar las líneas de error a GitHub para que se pueda corregir?",
+                        ".\n\nSend the error lines to GitHub so it can be fixed?",
+                        ".\n\nKirim log error ke GitHub agar bisa diperbaiki?"))
+                .setPositiveButton(tr("Reportar", "Report", "Laporkan"), (d, w) -> report(crash))
+                .setNegativeButton(tr("Ahora no", "Not now", "Nanti"), null).show();
     }
 
     private String loadUiLang() {
@@ -48,16 +109,37 @@ public final class LauncherActivity extends Activity {
         refresh();
     }
 
+    private void setTab(String tab) {
+        if (tab.equals(activeTab)) return;
+        activeTab = tab;
+        refresh();
+    }
+
     private String tr(String es, String en, String id) {
         return "id".equals(uiLang) ? id : "en".equals(uiLang) ? en : es;
     }
 
+    private void updateClockAndBattery() {
+        if (clockBatteryView == null) return;
+        String time = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date());
+        int pct = -1;
+        try {
+            Intent bat = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bat != null) {
+                int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+                if (level >= 0 && scale > 0) pct = Math.round(level * 100f / scale);
+            }
+        } catch (RuntimeException ignored) { }
+        clockBatteryView.setText(pct >= 0 ? pct + "%  |  " + time : time);
+    }
+
     private void styleLangButton(Button b, boolean active) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(active ? ACCENT : 0x00000000);
-        bg.setCornerRadius(dp(7));
+        bg.setColor(active ? FCB_GARNET : 0x00000000);
+        bg.setCornerRadius(dp(12));
         b.setBackground(bg);
-        b.setTextColor(active ? Color.WHITE : 0xB3FFFFFF);
+        b.setTextColor(active ? Color.WHITE : 0xB8FFFFFF);
     }
 
     private void updateLangButtons() {
@@ -77,7 +159,7 @@ public final class LauncherActivity extends Activity {
         b.setMinimumWidth(0);
         b.setMinHeight(0);
         b.setMinimumHeight(0);
-        b.setPadding(dp(8), dp(4), dp(8), dp(4));
+        b.setPadding(dp(9), dp(4), dp(9), dp(4));
         b.setStateListAnimator(null);
         b.setOnClickListener(v -> setUiLang(code));
         return b;
@@ -143,85 +225,157 @@ public final class LauncherActivity extends Activity {
         for (int i = 0; i < o.values.length; i++) if (o.values[i].equals(v) && i < labels.length) return labels[i];
         return labels[0];
     }
-    @Override protected void onResume() {
-        super.onResume(); refresh();
-        String crash = Diagnostics.unreportedCrash(this); if (crash == null) return;
-        Diagnostics.acknowledge(this);
-        if (GpuDrivers.diedStarting(this) && GpuDrivers.tryOther(this)) {
-            refresh();
-            new AlertDialog.Builder(this).setTitle("El juego se cerró al arrancar").setMessage("La próxima vez se usará otro driver de la GPU: " + GpuDrivers.describe(this) + ". Vuelve a tocar JUGAR.")
-                .setPositiveButton("Entendido", null).setNeutralButton("Reportar", (d, w) -> report(crash)).show();
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle("El juego se cerró").setMessage(crash + ".\n\n¿Quieres enviar las líneas de error a GitHub para que se pueda corregir?")
-            .setPositiveButton("Reportar", (d, w) -> report(crash)).setNegativeButton("Ahora no", null).show();
-    }
-    /** Opens GitHub's new issue with the error lines written; the whole log waits on the clipboard. */
+
     private void report(String what) {
-        Toast.makeText(this, "Preparando el registro…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, tr("Preparando el registro…", "Preparing log…", "Menyiapkan laporan…"), Toast.LENGTH_SHORT).show();
         android.content.Context app = getApplicationContext();
         new Thread(() -> {
-            Diagnostics.Issue issue; try { issue = Diagnostics.issue(app, what); }
-            catch (RuntimeException e) { android.util.Log.e("PES18", "report", e); main.post(() -> Toast.makeText(app, "No se pudo preparar el registro: " + e, Toast.LENGTH_LONG).show()); return; }
-            main.post(() -> { if (isFinishing() || isDestroyed()) return;
-                new AlertDialog.Builder(this).setTitle("Reportar un problema en GitHub").setMessage("Se abrirá GitHub con los datos del teléfono y las líneas de error ya escritas. "
-                        + "Cuenta qué pasó y pulsa el botón para enviar; no hay que adjuntar nada. Necesitas una cuenta de GitHub.\n\nEl registro completo queda copiado: "
-                        + "pégalo al final del texto para enviar todas las líneas.\n\nEl reporte es público. No incluye archivos del juego ni partidas.")
-                    .setPositiveButton("Abrir GitHub", (d, w) -> { copy(issue.full); open(issue.uri.toString()); })
-                    .setNeutralButton("Compartir archivo", (d, w) -> share(issue.full))
-                    .setNegativeButton("Cancelar", null).show(); });
+            Diagnostics.Issue issue;
+            try { issue = Diagnostics.issue(app, what); }
+            catch (RuntimeException e) {
+                android.util.Log.e("PES18", "report", e);
+                main.post(() -> Toast.makeText(app, "Error: " + e, Toast.LENGTH_LONG).show());
+                return;
+            }
+            main.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                new AlertDialog.Builder(this)
+                        .setTitle(tr("Reportar un problema en GitHub", "Report an issue on GitHub", "Laporkan masalah di GitHub"))
+                        .setMessage(tr("Se abrirá GitHub con los datos del teléfono y las líneas de error ya escritas.\n\nEl reporte es público. No incluye archivos del juego ni partidas.",
+                                "GitHub will open with your device info and error lines pre-filled.\n\nThe report is public and does not include game files or saves.",
+                                "GitHub akan terbuka dengan data perangkat dan log error terisi otomatis.\n\nLaporan bersifat publik dan tidak menyertakan file game."))
+                        .setPositiveButton(tr("Abrir GitHub", "Open GitHub", "Buka GitHub"), (d, w) -> { copy(issue.full); open(issue.uri.toString()); })
+                        .setNeutralButton(tr("Compartir archivo", "Share file", "Bagikan file"), (d, w) -> share(issue.full))
+                        .setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
+            });
         }, "report").start();
     }
-    /** El informe como archivo, para mandarlo por la app que se quiera. */
+
     private void share(String text) {
-        try (java.io.FileOutputStream out = new java.io.FileOutputStream(ReportProvider.file(this))) { out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
-        catch (java.io.IOException e) { copy(text); Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show(); return; }
-        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, ReportProvider.uri(this)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(ReportProvider.file(this))) {
+            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException e) {
+            copy(text);
+            Toast.makeText(this, tr("Registro copiado", "Log copied", "Log disalin"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, ReportProvider.uri(this))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setClipData(android.content.ClipData.newRawUri("", ReportProvider.uri(this)));
-        startActivity(Intent.createChooser(send, "Enviar el registro"));
+        startActivity(Intent.createChooser(send, tr("Enviar el registro", "Share log", "Kirim laporan")));
     }
+
     private void copy(String text) {
-        try { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("PES18", text)); }
-        catch (RuntimeException e) { Toast.makeText(this, "No se pudo copiar el registro", Toast.LENGTH_LONG).show(); }
+        try {
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("PES18", text));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, tr("No se pudo copiar", "Copy failed", "Gagal menyalin"), Toast.LENGTH_LONG).show();
+        }
     }
+
     private void open(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No hay un navegador para abrir " + url, Toast.LENGTH_LONG).show(); }
+        catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "Cannot open " + url, Toast.LENGTH_LONG).show();
+        }
     }
+
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
+
     private void immersive() {
         getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
     }
 
     private View build() {
         FrameLayout screen = new FrameLayout(this);
-        ImageView back = new ImageView(this); back.setImageResource(R.drawable.background); back.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        back.setColorFilter(0x66000000, PorterDuff.Mode.SRC_ATOP);
+        screen.setBackgroundColor(FCB_NAVY);
+
+        ImageView back = new ImageView(this);
+        back.setImageResource(R.drawable.background);
+        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
         screen.addView(back, new FrameLayout.LayoutParams(-1, -1));
-        LinearLayout columns = new LinearLayout(this); columns.setPadding(dp(24), dp(8), dp(24), dp(8));
-        screen.addView(columns, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout left = column(); ScrollView leftScroll = new ScrollView(this); leftScroll.setFillViewport(true); leftScroll.addView(left);
-        columns.addView(leftScroll, new LinearLayout.LayoutParams(0, -1, 1.12f));
+        // Blaugrana navy scrim, diagonal red/blue stripes, and slanted sidebar backdrop
+        screen.addView(new BlaugranaBackdropView(this), new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this); logo.setImageResource(R.drawable.logo);
-        header.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
-        LinearLayout titles = column(); titles.setPadding(dp(10), 0, dp(8), 0);
-        TextView name = label("PES 2018 ANDROID EVOLVED", 18, Color.WHITE, true); name.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        subtitleView = label("", 11, 0xB3FFFFFF, false);
-        titles.addView(name); titles.addView(subtitleView);
-        header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+
+        // Left slanted sidebar
+        LinearLayout sidebar = column();
+        sidebar.setPadding(dp(12), dp(14), dp(22), dp(10));
+        root.addView(sidebar, new LinearLayout.LayoutParams(dp(224), -1));
+
+        LinearLayout brand = new LinearLayout(this);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setPadding(dp(4), 0, 0, dp(8));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout brandText = column();
+        brandText.setPadding(dp(9), 0, 0, 0);
+        TextView title = new TextView(this);
+        title.setText(android.text.Html.fromHtml("PES <font color='#E0245E'>2018</font> <font color='#3A8DDE'>GT</font>"));
+        title.setTextSize(18);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        title.setSingleLine(true);
+        brandStatusView = label("", 11, 0xB3FFFFFF, false);
+        brandStatusView.setSingleLine(true);
+        brandText.addView(title);
+        brandText.addView(brandStatusView);
+        brand.addView(brandText, new LinearLayout.LayoutParams(0, -2, 1f));
+        sidebar.addView(brand);
+
+        ScrollView navScroll = new ScrollView(this);
+        navScroll.setVerticalScrollBarEnabled(false);
+        navList = column();
+        navScroll.addView(navList);
+        sidebar.addView(navScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        String[] keys = { TAB_HOME, TAB_SETTINGS, TAB_CONTROLS, TAB_PATCH, TAB_FILES, TAB_GPU, TAB_REPORT };
+        for (String key : keys) {
+            TextView item = new TextView(this);
+            item.setTextSize(14);
+            item.setTypeface(Typeface.DEFAULT_BOLD);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setSingleLine(true);
+            item.setPadding(dp(14), dp(10), dp(14), dp(10));
+            item.setOnClickListener(v -> setTab(key));
+            navButtons.put(key, item);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, dp(42));
+            ip.bottomMargin = dp(2);
+            navList.addView(item, ip);
+        }
+
+        // Right main panel
+        LinearLayout right = column();
+        right.setPadding(dp(14), dp(10), dp(22), dp(12));
+        root.addView(right, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        // Top utility bar
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        phoneView = label(GpuProfile.of(this).describe(), 12, 0xCCFFFFFF, false);
+        phoneView.setId(android.R.id.summary);
+        phoneView.setSingleLine(true);
+        phoneView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        topBar.addView(phoneView, new LinearLayout.LayoutParams(0, -2, 1f));
 
         LinearLayout langBar = new LinearLayout(this);
         langBar.setOrientation(LinearLayout.HORIZONTAL);
         langBar.setPadding(dp(2), dp(2), dp(2), dp(2));
         GradientDrawable lbBg = new GradientDrawable();
-        lbBg.setColor(0x99000000);
-        lbBg.setCornerRadius(dp(9));
-        lbBg.setStroke(dp(1), 0x4DFFFFFF);
+        lbBg.setColor(0xCC070C1B);
+        lbBg.setCornerRadius(dp(14));
+        lbBg.setStroke(dp(1), 0x40FFFFFF);
         langBar.setBackground(lbBg);
         langEsBtn = langChip("ES", "es");
         langEnBtn = langChip("EN", "en");
@@ -229,102 +383,365 @@ public final class LauncherActivity extends Activity {
         langBar.addView(langEsBtn);
         langBar.addView(langEnBtn);
         langBar.addView(langIdBtn);
-        updateLangButtons();
-        header.addView(langBar, new LinearLayout.LayoutParams(-2, -2));
-        left.addView(header);
+        LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(-2, -2);
+        lbp.leftMargin = dp(8);
+        topBar.addView(langBar, lbp);
 
-        LinearLayout card = card(); card.setPadding(dp(12), dp(8), dp(12), dp(8)); left.addView(card, params(-2, 6));
-        foldersTitleView = label("", 11, ACCENT, true); card.addView(foldersTitleView);
-        status = label("", 12, 0xE6FFFFFF, false); status.setPadding(0, dp(2), 0, 0); card.addView(status);
-        modsStatus = label("", 12, 0xB3FFFFFF, false); modsStatus.setPadding(0, dp(1), 0, dp(1)); card.addView(modsStatus);
-        access = button("Dar permiso para leer tus carpetas", false); access.setOnClickListener(v -> GameFiles.askAccess(this, ASK_ACCESS)); card.addView(access, params(dp(38), 4));
-        folders = new LinearLayout(this); card.addView(folders, params(dp(38), 5));
-        gameBtn = button("", false); gameBtn.setTextSize(13); gameBtn.setOnClickListener(v -> new FolderPicker(this, true, GameFiles.gameFolder(this), f -> { GameFiles.setGameFolder(this, f); refresh(); }).show());
-        modsBtn = button("", false); modsBtn.setTextSize(13); modsBtn.setOnClickListener(v -> showMods(false));
-        folders.addView(gameBtn, new LinearLayout.LayoutParams(0, -1, 1.35f));
-        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -1, 1f); mp.leftMargin = dp(6); folders.addView(modsBtn, mp);
+        clockBatteryView = label("", 11, 0xE6FFFFFF, true);
+        clockBatteryView.setSingleLine(true);
+        clockBatteryView.setPadding(dp(11), dp(6), dp(11), dp(6));
+        GradientDrawable cbBg = new GradientDrawable();
+        cbBg.setColor(0xCC070C1B);
+        cbBg.setCornerRadius(dp(14));
+        cbBg.setStroke(dp(1), 0x33FFFFFF);
+        clockBatteryView.setBackground(cbBg);
+        LinearLayout.LayoutParams cbp = new LinearLayout.LayoutParams(-2, -2);
+        cbp.leftMargin = dp(8);
+        topBar.addView(clockBatteryView, cbp);
+        right.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout quick = new LinearLayout(this); card.addView(quick, params(dp(38), 5));
-        kontrolBtn = button("", false); kontrolBtn.setTextSize(13);
-        GradientDrawable kBg = (GradientDrawable) kontrolBtn.getBackground();
-        kBg.setColor(0x33EC008C); kBg.setStroke(dp(1), 0x99EC008C);
-        kontrolBtn.setOnClickListener(v -> showControlsDialog());
-        patchBtn = button("", false); patchBtn.setTextSize(13); patchBtn.setOnClickListener(v -> showMods(true));
-        quick.addView(kontrolBtn, new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, -1, 1f); pp.leftMargin = dp(6); quick.addView(patchBtn, pp);
+        ScrollView contentScroll = new ScrollView(this);
+        contentScroll.setFillViewport(true);
+        contentHost = column();
+        contentHost.setPadding(dp(4), dp(8), dp(4), dp(4));
+        contentScroll.addView(contentHost);
+        LinearLayout.LayoutParams csp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        csp.topMargin = dp(6);
+        right.addView(contentScroll, csp);
 
-        play = button("", true); play.setTextSize(20); play.setOnClickListener(v -> launch()); left.addView(play, params(dp(46), 7));
-        channelBtn = button("", false); channelBtn.setTextSize(12);
-        channelBtn.setOnClickListener(v -> open(CHANNEL));
-        reportBtn = button("", false); reportBtn.setTextSize(12); reportBtn.setOnClickListener(v -> report(null));
-        LinearLayout links = new LinearLayout(this); left.addView(links, params(dp(38), 6));
-        links.addView(reportBtn, new LinearLayout.LayoutParams(0, -1, 1f)); LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 1.15f); cp.leftMargin = dp(6); links.addView(channelBtn, cp);
-
-        LinearLayout right = card(); right.setPadding(dp(14), dp(10), dp(14), dp(10));
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -1, 1f); rp.leftMargin = dp(16); columns.addView(right, rp);
-        optionsTitleView = label("", 12, ACCENT, true); right.addView(optionsTitleView);
-        TextView phone = label(GpuProfile.of(this).describe(), 12, 0x99FFFFFF, false); phone.setId(android.R.id.summary); right.addView(phone);
-        ScrollView scroll = new ScrollView(this); options = column(); scroll.addView(options); right.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        updateClockAndBattery();
         return screen;
     }
 
     private void refresh() {
         updateLangButtons();
-        subtitleView.setText(tr("La versión de Xbox 360, nativa para Android", "The Xbox 360 version, native for Android", "Versi Xbox 360, native untuk Android"));
-        foldersTitleView.setText(tr("CARPETAS", "FOLDERS", "FOLDER"));
-        optionsTitleView.setText(tr("OPCIONES", "OPTIONS", "PENGATURAN"));
-        access.setText(tr("Dar permiso para leer tus carpetas", "Grant storage access permission", "Izinkan akses penyimpanan"));
-        gameBtn.setText(tr("Carpeta del juego", "Game folder", "File game"));
-        modsBtn.setText("Mods");
-        kontrolBtn.setText(tr("Controles", "Controls", "Kontrol"));
-        patchBtn.setText("Patch");
-        play.setText(tr("JUGAR", "PLAY", "MAIN"));
-        reportBtn.setText(tr("Reportar un problema", "Report an issue", "Laporkan masalah"));
-        channelBtn.setText(tr("Canal del desarrollador", "Developer channel", "Channel developer"));
+        updateNavLabels();
 
-        boolean allowed = GameFiles.hasAccess(this); String problem = GameFiles.problem(this);
-        access.setVisibility(allowed ? View.GONE : View.VISIBLE); folders.setVisibility(allowed ? View.VISIBLE : View.GONE);
-        status.setText(!allowed ? tr("El juego se lee directamente de la carpeta que elijas; Android pide un permiso para eso.",
-                "The game is read directly from the folder you choose; Android asks permission for that.",
-                "Game dibaca langsung dari folder pilihan Anda; Android meminta izin akses.")
-                : (problem == null ? tr("✓  Juego: ", "✓  Game: ", "✓  Game: ") + GameFiles.shortPath(GameFiles.gameFolder(this)) : "✗  " + problem));
-        List<GameFiles.Mod> mods = allowed ? GameFiles.mods(this) : Collections.emptyList(); Set<String> off = GameFiles.modsOff(this);
-        int on = 0; String one = ""; for (GameFiles.Mod m : mods) if (!off.contains(m.name)) { on++; one = m.name; }
-        modsStatus.setVisibility(allowed ? View.VISIBLE : View.GONE);
-        String mf = GameFiles.shortPath(GameFiles.modsFolder(this));
-        modsStatus.setText(mods.isEmpty() ? tr("Sin mods en ", "No mods in ", "Belum ada patch/mod di ") + mf
-                : on == 0 ? tr("Mods: todos apagados", "Mods: all disabled", "Patch/Mod: semua nonaktif")
-                : on == 1 ? tr("✓  Mod: ", "✓  Mod: ", "✓  Patch/Mod: ") + one
-                : tr("✓  Mods: " + on + " de " + mods.size() + " encendidos", "✓  Mods: " + on + " of " + mods.size() + " enabled", "✓  Patch/Mod: " + on + " dari " + mods.size() + " aktif"));
-        play.setEnabled(problem == null); play.setAlpha(problem == null ? 1f : .4f);
-        options.removeAllViews();
-        options.addView(row(
-                tr("Preset Snapdragon 845", "Snapdragon 845 preset", "Preset Snapdragon 845"),
-                tr("720p nativo · FXAA off", "720p native · FXAA off", "720p asli · FXAA mati"),
-                this::applySd845Preset));
-        for (GameOptions.Option o : GameOptions.ALL) {
-            String v = GameOptions.get(this, o.key), text = optionValueLabel(o, v);
-            if (o.key.equals(GameOptions.RESOLUTION) && v.equals("auto")) text += " · " + GameOptions.resolution(this);
-            options.addView(row(optionTitle(o), text, () -> choose(o)));
+        boolean allowed = GameFiles.hasAccess(this);
+        String problem = GameFiles.problem(this);
+        boolean ready = allowed && problem == null;
+        brandStatusView.setText(ready
+                ? tr("Listo para jugar", "Ready to play", "Siap dimainkan")
+                : tr("Archivos no encontrados", "Game files not found", "File game tidak ditemukan"));
+
+        contentHost.removeAllViews();
+        switch (activeTab) {
+            case TAB_SETTINGS: buildSettingsTab(); break;
+            case TAB_CONTROLS: buildControlsTab(); break;
+            case TAB_PATCH: buildPatchTab(allowed); break;
+            case TAB_FILES: buildFilesTab(allowed, problem); break;
+            case TAB_GPU: buildGpuTab(); break;
+            case TAB_REPORT: buildReportTab(); break;
+            default: buildHomeTab(allowed, problem, ready); break;
         }
-        TextView gpu = label("GPU", 12, ACCENT, true); gpu.setPadding(0, dp(12), 0, dp(2)); options.addView(gpu);
-        options.addView(row("Driver", GpuDrivers.describe(this), this::showDrivers));
-        options.addView(row(tr("Comprobar la GPU", "Check GPU", "Cek GPU"), probing ? tr("Comprobando…", "Checking…", "Memeriksa…") : probeSummary(), () -> probe(true)));
-        TextView controls = label(tr("CONTROLES", "CONTROLS", "KONTROL"), 12, ACCENT, true); controls.setPadding(0, dp(12), 0, dp(2)); options.addView(controls);
-        options.addView(row(tr("Controles", "Controls", "Kontrol"), Math.round(TouchControlsView.getOpacity(this) * 100) + "%", this::showControlsDialog));
-        options.addView(row(tr("Botones táctiles", "Touch buttons", "Tata letak tombol"), tr("Restablecer", "Reset", "Reset"), () -> new AlertDialog.Builder(this).setTitle(tr("Botones táctiles", "Touch buttons", "Reset tata letak"))
-                .setMessage(tr("Vuelven a su sitio y a su tamaño. Durante el partido puedes moverlos, agrandarlos u ocultarlos con el botón ⚙ de arriba.",
-                        "They return to their default position and size. During a match you can move, resize, or hide them with the ⚙ button.",
-                        "Semua tombol kembali ke posisi dan ukuran awal. Saat bermain Anda dapat mengaturnya lewat tombol ⚙ di atas."))
-                .setPositiveButton(tr("Restablecer", "Reset", "Reset"), (d, w) -> TouchControlsView.forget(this)).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show()));
-        options.addView(row(tr("Mando físico", "Physical controller", "Stik fisik"), tr("Se detecta solo", "Auto-detected", "Deteksi otomatis"), () -> Toast.makeText(this, tr("Conecta el mando por USB o Bluetooth; los botones táctiles se ocultan al usarlo.",
-                "Connect a controller via USB or Bluetooth; touch buttons hide when used.",
-                "Sambungkan stik lewat USB atau Bluetooth; tombol layar menyesuaikan pengaturan."), Toast.LENGTH_LONG).show()));
-        // El driver automatico puede cambiar con la version: se vuelve a comprobar.
+
+        // Auto-probe GPU once per version
         android.content.SharedPreferences saved = GameOptions.prefs(this);
         if (!probing && !BuildConfig.VERSION_NAME.equals(saved.getString("report_version", "")))
             saved.edit().remove("gpu_report").remove("auto_driver").remove("auto_tried").putString("report_version", BuildConfig.VERSION_NAME).commit();
         if (!probing && saved.getString("gpu_report", "").isEmpty()) probe(false);
+    }
+
+    private void updateNavLabels() {
+        setNavText(TAB_HOME, tr("Inicio", "Home", "Beranda"));
+        setNavText(TAB_SETTINGS, tr("Opciones", "Settings", "Pengaturan"));
+        setNavText(TAB_CONTROLS, tr("Kontrol", "Controls", "Kontrol"));
+        setNavText(TAB_PATCH, "Patch");
+        setNavText(TAB_FILES, tr("Archivos", "Game files", "File game"));
+        setNavText(TAB_GPU, "Driver GPU");
+        setNavText(TAB_REPORT, tr("Reporte", "Report", "Laporan"));
+    }
+
+    private void setNavText(String key, String text) {
+        TextView tv = navButtons.get(key);
+        if (tv == null) return;
+        tv.setText(text);
+        boolean active = key.equals(activeTab);
+        if (active) {
+            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[] { FCB_GARNET, FCB_BLUE });
+            bg.setCornerRadius(dp(10));
+            tv.setBackground(bg);
+            tv.setTextColor(Color.WHITE);
+        } else {
+            tv.setBackgroundColor(0x00000000);
+            tv.setTextColor(0xC0FFFFFF);
+        }
+    }
+
+    private void buildHomeTab(boolean allowed, String problem, boolean ready) {
+        LinearLayout wrap = column();
+        wrap.setGravity(Gravity.CENTER_VERTICAL);
+        wrap.setPadding(dp(16), dp(8), dp(6), dp(8));
+        contentHost.addView(wrap, new LinearLayout.LayoutParams(-1, -1));
+
+        // Slanted Card 1: Folder status
+        LinearLayout folderCard = new LinearLayout(this);
+        folderCard.setOrientation(LinearLayout.HORIZONTAL);
+        folderCard.setGravity(Gravity.CENTER_VERTICAL);
+        folderCard.setPadding(dp(22), dp(14), dp(22), dp(14));
+        folderCard.setBackground(new SlantedDrawable(0xDA080E22, 0x55004D98, ready ? 0x993A8DDE : 0x88DC1450, dp(14), dp(10)));
+        folderCard.setOnClickListener(v -> {
+            if (!allowed) GameFiles.askAccess(this, ASK_ACCESS);
+            else new FolderPicker(this, true, GameFiles.gameFolder(this), f -> { GameFiles.setGameFolder(this, f); refresh(); }).show();
+        });
+
+        TextView badge = label(ready ? "✓" : "!", 18, ready ? FCB_BLUE_LIGHT : 0xFFFF8DA8, true);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable bCircle = new GradientDrawable();
+        bCircle.setShape(GradientDrawable.OVAL);
+        bCircle.setColor(ready ? 0x55004D98 : 0x55A50044);
+        bCircle.setStroke(dp(1), ready ? FCB_BLUE_BRIGHT : FCB_GARNET_BRIGHT);
+        badge.setBackground(bCircle);
+        folderCard.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        LinearLayout fText = column();
+        fText.setPadding(dp(12), 0, dp(8), 0);
+        TextView fTitle = label(ready
+                ? tr("Carpeta lista", "Game folder ready", "Folder game siap")
+                : tr("Sin carpeta del juego", "No game folder yet", "Belum ada folder game"),
+                17, FCB_GOLD, true);
+        String fSubStr = !allowed
+                ? tr("Toca para dar permiso de almacenamiento", "Tap to grant storage access", "Ketuk untuk mengizinkan akses folder")
+                : (ready ? GameFiles.shortPath(GameFiles.gameFolder(this)) : problem);
+        TextView fSub = label(fSubStr, 12, 0xCCFFFFFF, false);
+        fSub.setSingleLine(true);
+        fSub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        fText.addView(fTitle);
+        fText.addView(fSub);
+        folderCard.addView(fText, new LinearLayout.LayoutParams(0, -2, 1f));
+        folderCard.addView(label("›", 22, 0xAAFFFFFF, true));
+        wrap.addView(folderCard, params(-2, 0));
+
+        // Slanted Card 2: Active profile summary
+        List<GameFiles.Mod> mods = allowed ? GameFiles.mods(this) : Collections.emptyList();
+        Set<String> off = GameFiles.modsOff(this);
+        int onCount = 0;
+        for (GameFiles.Mod m : mods) if (!off.contains(m.name)) onCount++;
+
+        String resVal = GameOptions.get(this, GameOptions.RESOLUTION);
+        if ("auto".equals(resVal)) resVal = GameOptions.resolution(this);
+        String fpsVal = GameOptions.get(this, GameOptions.FPS) + " FPS";
+
+        LinearLayout infoCard = column();
+        infoCard.setPadding(dp(22), dp(12), dp(22), dp(12));
+        infoCard.setBackground(new SlantedDrawable(0xDA080E22, 0x44004D98, 0x33FFFFFF, dp(14), dp(10)));
+        LinearLayout infoTop = new LinearLayout(this);
+        infoTop.setGravity(Gravity.CENTER_VERTICAL);
+        infoTop.addView(label(tr("Perfil activo", "Active profile", "Profil aktif"), 12, 0xCCFFFFFF, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView presetLink = label(tr("Preset SD845", "SD845 preset", "Preset SD845"), 11, Color.WHITE, true);
+        presetLink.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable plBg = new GradientDrawable();
+        plBg.setColor(0xAA004D98);
+        plBg.setCornerRadius(dp(8));
+        presetLink.setBackground(plBg);
+        presetLink.setOnClickListener(v -> applySd845Preset());
+        infoTop.addView(presetLink);
+        infoCard.addView(infoTop);
+
+        View stripe = new View(this);
+        GradientDrawable stBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { FCB_GARNET, FCB_GOLD, FCB_BLUE });
+        stBg.setCornerRadius(dp(2));
+        stripe.setBackground(stBg);
+        infoCard.addView(stripe, params(dp(3), 8));
+
+        TextView summary = label(resVal + "  ·  " + fpsVal + "  ·  " + GpuDrivers.describe(this)
+                + "  ·  Patch " + onCount + "/" + mods.size(), 12, 0xE6FFFFFF, false);
+        summary.setSingleLine(true);
+        summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        summary.setPadding(0, dp(8), 0, 0);
+        infoCard.addView(summary);
+        wrap.addView(infoCard, params(-2, 12));
+
+        // Slanted Hero Action Buttons
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button playBtn = slantedButton("▶  " + tr("JUGAR", "PLAY", "MAIN"), true);
+        playBtn.setEnabled(ready);
+        playBtn.setAlpha(ready ? 1f : 0.55f);
+        playBtn.setOnClickListener(v -> launch());
+        actions.addView(playBtn, new LinearLayout.LayoutParams(0, dp(54), 1.25f));
+
+        Button filesBtn = slantedButton(tr("Archivo del juego", "Game files", "File game"), false);
+        filesBtn.setOnClickListener(v -> {
+            if (!allowed) GameFiles.askAccess(this, ASK_ACCESS);
+            else new FolderPicker(this, true, GameFiles.gameFolder(this), f -> { GameFiles.setGameFolder(this, f); refresh(); }).show();
+        });
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        fp.leftMargin = dp(12);
+        actions.addView(filesBtn, fp);
+        wrap.addView(actions, params(-2, 14));
+    }
+
+    private void buildSettingsTab() {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label(tr("OPCIONES", "OPTIONS", "PENGATURAN"), 14, FCB_GOLD, true),
+                new LinearLayout.LayoutParams(0, -2, 1f));
+        Button preset = button(tr("Preset SD845", "SD845 preset", "Preset SD845"), true);
+        preset.setTextSize(12);
+        preset.setPadding(dp(12), dp(6), dp(12), dp(6));
+        preset.setOnClickListener(v -> applySd845Preset());
+        head.addView(preset, new LinearLayout.LayoutParams(-2, dp(36)));
+        card.addView(head);
+
+        for (GameOptions.Option o : GameOptions.ALL) {
+            String v = GameOptions.get(this, o.key), text = optionValueLabel(o, v);
+            if (o.key.equals(GameOptions.RESOLUTION) && v.equals("auto")) text += " · " + GameOptions.resolution(this);
+            card.addView(row(optionTitle(o), text, () -> choose(o)));
+        }
+    }
+
+    private void buildControlsTab() {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        card.addView(label(tr("CONTROLES", "CONTROLS", "KONTROL"), 14, FCB_GOLD, true));
+
+        final boolean[] show = { TouchControlsView.isShowControls(this) };
+        final boolean[] sprintEdge = { TouchControlsView.isSprintOnEdge(this) };
+        final boolean[] hidePad = { TouchControlsView.isHideWithGamepad(this) };
+        final float[] opacity = { TouchControlsView.getOpacity(this) };
+
+        Switch sShow = new Switch(this);
+        sShow.setText(tr("Mostrar botones en pantalla", "Show on-screen buttons", "Tampilkan tombol layar"));
+        sShow.setTextColor(Color.WHITE);
+        sShow.setChecked(show[0]);
+        sShow.setPadding(0, dp(10), 0, dp(10));
+        sShow.setOnCheckedChangeListener((v, on) -> {
+            show[0] = on;
+            TouchControlsView.setSettings(this, show[0], sprintEdge[0], hidePad[0], opacity[0]);
+        });
+        card.addView(sShow);
+
+        Switch sSprint = new Switch(this);
+        sSprint.setText(tr("Correr en el borde de la palanca", "Sprint at stick edge", "Lari di tepi stik"));
+        sSprint.setTextColor(Color.WHITE);
+        sSprint.setChecked(sprintEdge[0]);
+        sSprint.setPadding(0, dp(10), 0, dp(10));
+        sSprint.setOnCheckedChangeListener((v, on) -> {
+            sprintEdge[0] = on;
+            TouchControlsView.setSettings(this, show[0], sprintEdge[0], hidePad[0], opacity[0]);
+        });
+        card.addView(sSprint);
+
+        Switch sBoth = new Switch(this);
+        sBoth.setText(tr("Táctil + mando a la vez", "Touch + controller together", "Sentuh + stik bersamaan"));
+        sBoth.setTextColor(Color.WHITE);
+        sBoth.setChecked(!hidePad[0]);
+        sBoth.setPadding(0, dp(10), 0, dp(10));
+        sBoth.setOnCheckedChangeListener((v, on) -> {
+            hidePad[0] = !on;
+            TouchControlsView.setSettings(this, show[0], sprintEdge[0], hidePad[0], opacity[0]);
+        });
+        card.addView(sBoth);
+
+        final String opPrefix = tr("Transparencia: ", "Opacity: ", "Transparansi tombol: ");
+        TextView opLabel = label(opPrefix + Math.round(opacity[0] * 100) + "%", 13, FCB_GOLD, true);
+        opLabel.setPadding(0, dp(8), 0, dp(4));
+        card.addView(opLabel);
+
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(85);
+        bar.setProgress(Math.max(0, Math.min(85, Math.round(opacity[0] * 100) - 15)));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                int pct = progress + 15;
+                opacity[0] = pct / 100f;
+                opLabel.setText(opPrefix + pct + "%");
+                if (fromUser) TouchControlsView.setSettings(LauncherActivity.this, show[0], sprintEdge[0], hidePad[0], opacity[0]);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        card.addView(bar);
+
+        Button resetBtn = button(tr("Restablecer posición", "Reset button layout", "Reset tata letak tombol"), false);
+        resetBtn.setOnClickListener(v -> {
+            TouchControlsView.forget(this);
+            Toast.makeText(this, tr("Botones restablecidos", "Controls reset", "Tata letak kontrol direset"), Toast.LENGTH_SHORT).show();
+        });
+        card.addView(resetBtn, params(dp(42), 12));
+    }
+
+    private void buildPatchTab(boolean allowed) {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        card.addView(label("PATCH & MODS", 14, FCB_GOLD, true));
+        if (!allowed) {
+            card.addView(label(tr("Primero otorga permiso de almacenamiento.", "Grant storage access first.", "Izinkan akses penyimpanan terlebih dahulu."), 13, 0xCCFFFFFF, false), params(-2, 8));
+            Button acc = button(tr("Izinkan akses", "Grant access", "Izinkan akses penyimpanan"), true);
+            acc.setOnClickListener(v -> GameFiles.askAccess(this, ASK_ACCESS));
+            card.addView(acc, params(dp(44), 10));
+            return;
+        }
+        List<GameFiles.Mod> mods = GameFiles.mods(this);
+        Set<String> off = GameFiles.modsOff(this);
+        String mf = GameFiles.shortPath(GameFiles.modsFolder(this));
+        card.addView(label(mods.isEmpty()
+                ? tr("Belum ada patch .cpk di ", "No .cpk patches in ", "Belum ada patch .cpk di ") + mf
+                : mf + " · " + mods.size() + " item", 12, 0xB3FFFFFF, false), params(-2, 4));
+        for (GameFiles.Mod m : mods) {
+            boolean enabled = !off.contains(m.name);
+            card.addView(row(m.name, (enabled ? tr("Activo", "On", "Aktif") : tr("Apagado", "Off", "Mati")) + " · " + (m.bytes >> 20) + " MB", () -> {
+                GameFiles.setModOn(this, m.name, !enabled);
+                refresh();
+            }));
+        }
+        Button manage = button(tr("Elegir otra carpeta", "Choose another folder", "Pilih folder patch lain"), true);
+        manage.setOnClickListener(v -> showMods(true));
+        card.addView(manage, params(dp(44), 12));
+    }
+
+    private void buildFilesTab(boolean allowed, String problem) {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        card.addView(label(tr("ARCHIVOS DEL JUEGO", "GAME FILES", "FILE GAME"), 14, FCB_GOLD, true));
+        String msg = !allowed
+                ? tr("El juego se lee directamente de la carpeta que elijas; Android pide permiso.",
+                        "The game is read directly from your folder; Android asks permission.",
+                        "Game dibaca langsung dari folder pilihan Anda; Android meminta izin akses.")
+                : (problem == null ? tr("✓  Juego listo: ", "✓  Game ready: ", "✓  Game siap: ") + GameFiles.shortPath(GameFiles.gameFolder(this)) : "✗  " + problem);
+        card.addView(label(msg, 13, 0xE6FFFFFF, false), params(-2, 8));
+        if (!allowed) {
+            Button acc = button(tr("Dar permiso para leer carpetas", "Grant storage permission", "Izinkan akses penyimpanan"), true);
+            acc.setOnClickListener(v -> GameFiles.askAccess(this, ASK_ACCESS));
+            card.addView(acc, params(dp(44), 12));
+        } else {
+            Button pick = button(tr("Elegir carpeta del juego", "Choose game folder", "Pilih folder file game"), true);
+            pick.setOnClickListener(v -> new FolderPicker(this, true, GameFiles.gameFolder(this), f -> { GameFiles.setGameFolder(this, f); refresh(); }).show());
+            card.addView(pick, params(dp(44), 12));
+        }
+    }
+
+    private void buildGpuTab() {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        card.addView(label("DRIVER GPU", 14, FCB_GOLD, true));
+        card.addView(label(GpuProfile.of(this).describe(), 12, 0xB3FFFFFF, false), params(-2, 4));
+        card.addView(row("Driver", GpuDrivers.describe(this), this::showDrivers));
+        card.addView(row(tr("Comprobar la GPU", "Check GPU", "Cek GPU"),
+                probing ? tr("Comprobando…", "Checking…", "Memeriksa…") : probeSummary(), () -> probe(true)));
+        card.addView(row(tr("Preset Snapdragon 845", "Snapdragon 845 preset", "Preset Snapdragon 845"),
+                tr("720p nativo · FXAA off", "720p native · FXAA off", "720p asli · FXAA mati"), this::applySd845Preset));
+    }
+
+    private void buildReportTab() {
+        LinearLayout card = card();
+        contentHost.addView(card, params(-2, 0));
+        card.addView(label(tr("REPORTE Y CANAL", "REPORT & CHANNEL", "LAPORAN & CHANNEL"), 14, FCB_GOLD, true));
+        card.addView(label(tr("Kirim laporan error ke GitHub atau kunjungi channel developer.",
+                "Send an error report to GitHub or visit the developer channel.",
+                "Kirim laporan error ke GitHub atau kunjungi channel developer."), 13, 0xCCFFFFFF, false), params(-2, 6));
+        Button reportBtn = button(tr("Reportar un problema", "Report an issue", "Laporkan masalah"), true);
+        reportBtn.setOnClickListener(v -> report(null));
+        card.addView(reportBtn, params(dp(44), 12));
+        Button chanBtn = button(tr("Canal del desarrollador", "Developer channel", "Channel developer"), false);
+        chanBtn.setOnClickListener(v -> open(CHANNEL));
+        card.addView(chanBtn, params(dp(42), 8));
     }
 
     private void applySd845Preset() {
@@ -342,204 +759,350 @@ public final class LauncherActivity extends Activity {
         refresh();
     }
 
-    // ---- Kontrol
-    private void showControlsDialog() {
-        final boolean[] show = { TouchControlsView.isShowControls(this) };
-        final boolean[] sprintEdge = { TouchControlsView.isSprintOnEdge(this) };
-        final boolean[] touchAndPad = { !TouchControlsView.isHideWithGamepad(this) };
-        final float[] opacity = { TouchControlsView.getOpacity(this) };
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(20), dp(10), dp(20), dp(8));
-
-        Switch sShow = new Switch(this);
-        sShow.setText(tr("Mostrar botones en pantalla", "Show on-screen buttons", "Tampilkan tombol layar"));
-        sShow.setChecked(show[0]);
-        sShow.setPadding(0, dp(8), 0, dp(8));
-        sShow.setOnCheckedChangeListener((v, on) -> show[0] = on);
-        panel.addView(sShow);
-
-        Switch sSprint = new Switch(this);
-        sSprint.setText(tr("Correr en el borde de la palanca\nDesliza fuera del borde para correr (RB). Apagado = usa RB.",
-                "Sprint at stick edge\nPush past rim to sprint (RB). Off = use RB.",
-                "Lari di tepi stik\nGeser melewati tepi stik untuk lari (RB). Mati = pakai RB."));
-        sSprint.setChecked(sprintEdge[0]);
-        sSprint.setPadding(0, dp(8), 0, dp(8));
-        sSprint.setOnCheckedChangeListener((v, on) -> sprintEdge[0] = on);
-        panel.addView(sSprint);
-
-        Switch sBoth = new Switch(this);
-        sBoth.setText(tr("Táctil + mando a la vez\nApagado = los botones se ocultan al usar mando.",
-                "Touch + controller together\nOff = buttons hide while using controller.",
-                "Sentuh + stik bersamaan\nMati = tombol hilang saat stik dipakai."));
-        sBoth.setChecked(touchAndPad[0]);
-        sBoth.setPadding(0, dp(8), 0, dp(8));
-        sBoth.setOnCheckedChangeListener((v, on) -> touchAndPad[0] = on);
-        panel.addView(sBoth);
-
-        final String opPrefix = tr("Transparencia de los botones: ", "All buttons transparency: ", "Transparansi semua tombol: ");
-        TextView opLabel = label(opPrefix + Math.round(opacity[0] * 100) + "%", 14, Color.WHITE, false);
-        opLabel.setPadding(0, dp(10), 0, dp(4));
-        panel.addView(opLabel);
-
-        SeekBar bar = new SeekBar(this);
-        bar.setMax(85);
-        bar.setProgress(Math.max(0, Math.min(85, Math.round(opacity[0] * 100) - 15)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
-                int pct = progress + 15;
-                opacity[0] = pct / 100f;
-                opLabel.setText(opPrefix + pct + "%");
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-        panel.addView(bar);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(panel);
-        new AlertDialog.Builder(this)
-                .setTitle(tr("Controles", "Controls", "Kontrol"))
-                .setView(scroll)
-                .setPositiveButton(tr("Listo", "Done", "Selesai"), (d, w) -> {
-                    TouchControlsView.setSettings(this, show[0], sprintEdge[0], !touchAndPad[0], opacity[0]);
-                    refresh();
-                })
-                .setNeutralButton(tr("Restablecer", "Reset", "Reset"), (d, w) -> {
-                    TouchControlsView.forget(this);
-                    Toast.makeText(this, tr("Botones restablecidos", "Controls reset", "Tata letak kontrol direset"), Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null)
-                .show();
-    }
-
-    // ---- Mods / Patch
     private void showMods(boolean asPatch) {
-        List<GameFiles.Mod> mods = GameFiles.mods(this); Set<String> off = GameFiles.modsOff(this);
+        List<GameFiles.Mod> mods = GameFiles.mods(this);
+        Set<String> off = GameFiles.modsOff(this);
         String title = (asPatch ? "Patch · " : "Mods · ") + GameFiles.shortPath(GameFiles.modsFolder(this));
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title);
-        if (mods.isEmpty()) b.setMessage(asPatch
-                ? "Belum ada patch .cpk di folder ini. Buat satu folder per patch lalu salin file .cpk tanpa mengubah file asli game."
-                : "No hay mods en esta carpeta. Crea dentro una carpeta por cada mod y copia ahí sus archivos .cpk.");
+        if (mods.isEmpty()) b.setMessage(tr(
+                "No hay mods en esta carpeta. Crea dentro una carpeta por cada mod y copia ahí sus archivos .cpk.",
+                "No patches found here. Create one folder per patch and copy its .cpk files inside.",
+                "Belum ada patch .cpk di folder ini. Buat satu folder per patch lalu salin file .cpk tanpa mengubah file asli game."));
         else {
-            String[] names = new String[mods.size()]; boolean[] on = new boolean[names.length];
-            for (int i = 0; i < names.length; i++) { GameFiles.Mod m = mods.get(i);
-                names[i] = m.name + "\n" + m.files + (m.files == 1 ? " archivo · " : " archivos · ") + (m.bytes >> 20) + " MB"; on[i] = !off.contains(m.name); }
+            String[] names = new String[mods.size()];
+            boolean[] on = new boolean[names.length];
+            for (int i = 0; i < names.length; i++) {
+                GameFiles.Mod m = mods.get(i);
+                names[i] = m.name + "\n" + m.files + (m.files == 1 ? " file · " : " files · ") + (m.bytes >> 20) + " MB";
+                on[i] = !off.contains(m.name);
+            }
             b.setMultiChoiceItems(names, on, (d, i, checked) -> GameFiles.setModOn(this, mods.get(i).name, checked));
         }
-        b.setPositiveButton("Listo", null).setNeutralButton("Elegir otra carpeta", (d, w) -> new FolderPicker(this, false, GameFiles.modsFolder(this), f -> { GameFiles.setModsFolder(this, f); refresh(); showMods(asPatch); }).show());
-        if (!GameFiles.modsAreDefault(this)) b.setNegativeButton("La del juego", (d, w) -> GameFiles.setModsFolder(this, null));
+        b.setPositiveButton(tr("Listo", "Done", "Selesai"), null)
+                .setNeutralButton(tr("Elegir otra carpeta", "Choose another folder", "Pilih folder lain"),
+                        (d, w) -> new FolderPicker(this, false, GameFiles.modsFolder(this), f -> {
+                            GameFiles.setModsFolder(this, f);
+                            refresh();
+                            showMods(asPatch);
+                        }).show());
+        if (!GameFiles.modsAreDefault(this)) {
+            b.setNegativeButton(tr("La del juego", "Game folder", "Folder game"), (d, w) -> GameFiles.setModsFolder(this, null));
+        }
         b.setOnDismissListener(d -> refresh()).show();
     }
 
-    // ---- Driver de la GPU
     private void showDrivers() {
-        List<String> ids = new ArrayList<>(), names = new ArrayList<>(); List<GpuDrivers.Driver> imported = GpuDrivers.imported(this);
-        ids.add(GpuDrivers.AUTO); names.add("Automático (recomendado)"); ids.add(GpuDrivers.SYSTEM); names.add("El del teléfono");
+        List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        List<GpuDrivers.Driver> imported = GpuDrivers.imported(this);
+        ids.add(GpuDrivers.AUTO); names.add(tr("Automático (recomendado)", "Automatic (recommended)", "Otomatis (disarankan)"));
+        ids.add(GpuDrivers.SYSTEM); names.add(tr("El del teléfono", "Device default", "Bawaan perangkat"));
         if (GpuDrivers.bundledFits(this)) { ids.add(GpuDrivers.BUNDLED); names.add("Turnip (incluido)"); }
         for (GpuDrivers.Driver d : imported) { ids.add(d.id); names.add(d.name); }
         int checked = Math.max(0, ids.indexOf(GpuDrivers.selectedId(this)));
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Driver de la GPU").setSingleChoiceItems(names.toArray(new String[0]), checked, (d, i) -> {
-                GpuDrivers.select(this, ids.get(i)); d.dismiss(); refresh(); }).setNegativeButton("Cerrar", null);
-        // Los drivers sueltos son de Adreno: en una Mali o una Xclipse no hay cual importar.
-        if (GpuDrivers.adreno()) b.setPositiveButton("Importar ZIP", (d, w) -> {
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Driver GPU")
+                .setSingleChoiceItems(names.toArray(new String[0]), checked, (d, i) -> {
+                    GpuDrivers.select(this, ids.get(i));
+                    d.dismiss();
+                    refresh();
+                }).setNegativeButton(tr("Cerrar", "Close", "Tutup"), null);
+        if (GpuDrivers.adreno()) b.setPositiveButton(tr("Importar ZIP", "Import ZIP", "Impor ZIP"), (d, w) -> {
             try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_DRIVER); }
-            catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "Este teléfono no tiene selector de archivos.", Toast.LENGTH_LONG).show(); } });
-        if (!imported.isEmpty()) b.setNeutralButton("Borrar uno", (d, w) -> {
-            String[] n = new String[imported.size()]; for (int i = 0; i < n.length; i++) n[i] = imported.get(i).name;
-            new AlertDialog.Builder(this).setTitle("Borrar un driver importado").setItems(n, (dd, i) -> {
-                try { GpuDrivers.remove(this, imported.get(i)); } catch (java.io.IOException e) { Toast.makeText(this, "No se pudo borrar: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
-                refresh(); }).setNegativeButton("Cancelar", null).show(); });
+            catch (android.content.ActivityNotFoundException e) { Toast.makeText(this, "No file picker available.", Toast.LENGTH_LONG).show(); }
+        });
+        if (!imported.isEmpty()) b.setNeutralButton(tr("Borrar uno", "Delete one", "Hapus satu"), (d, w) -> {
+            String[] n = new String[imported.size()];
+            for (int i = 0; i < n.length; i++) n[i] = imported.get(i).name;
+            new AlertDialog.Builder(this).setTitle(tr("Borrar driver", "Delete driver", "Hapus driver")).setItems(n, (dd, i) -> {
+                try { GpuDrivers.remove(this, imported.get(i)); }
+                catch (java.io.IOException e) { Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+                refresh();
+            }).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
+        });
         b.show();
     }
+
     private String probeSummary() {
         try {
             org.json.JSONObject j = new org.json.JSONObject(GameOptions.prefs(this).getString("gpu_report", "{}"));
-            return j.optBoolean("loaded") && j.optInt("device") == 0 ? "✓  Vulkan " + j.optString("vulkan") : j.has("error") ? "✗  No funciona" : "Sin comprobar";
-        } catch (org.json.JSONException e) { return "Sin comprobar"; }
+            return j.optBoolean("loaded") && j.optInt("device") == 0 ? "✓  Vulkan " + j.optString("vulkan")
+                    : j.has("error") ? "✗  " + tr("No funciona", "Failed", "Gagal") : tr("Sin comprobar", "Not checked", "Belum dicek");
+        } catch (org.json.JSONException e) { return tr("Sin comprobar", "Not checked", "Belum dicek"); }
     }
+
     private void probe(boolean show) {
         if (probing) return;
-        probing = true; if (show) refresh();
-        Runnable late = () -> finishProbe("{\"loaded\":false,\"error\":\"el driver se cerró o no respondió\"}", show);
+        probing = true;
+        if (show) refresh();
+        Runnable late = () -> finishProbe("{\"loaded\":false,\"error\":\"driver timeout\"}", show);
         main.postDelayed(late, 9000);
-        // El Parcel de otro proceso solo conoce la clase base.
-        ResultReceiver mine = new ResultReceiver(main) { @Override protected void onReceiveResult(int code, Bundle b) { main.removeCallbacks(late); finishProbe(b.getString("json", ""), show); } };
-        Parcel p = Parcel.obtain(); mine.writeToParcel(p, 0); p.setDataPosition(0); ResultReceiver reply = ResultReceiver.CREATOR.createFromParcel(p); p.recycle();
+        ResultReceiver mine = new ResultReceiver(main) {
+            @Override protected void onReceiveResult(int code, Bundle b) {
+                main.removeCallbacks(late);
+                finishProbe(b.getString("json", ""), show);
+            }
+        };
+        Parcel p = Parcel.obtain();
+        mine.writeToParcel(p, 0);
+        p.setDataPosition(0);
+        ResultReceiver reply = ResultReceiver.CREATOR.createFromParcel(p);
+        p.recycle();
         try { startService(new Intent(this, GpuProbeService.class).putExtra(GpuProbeService.EXTRA_REPLY, reply)); }
         catch (RuntimeException e) { main.removeCallbacks(late); probing = false; }
     }
+
     private void finishProbe(String json, boolean show) {
         if (!probing) return;
-        probing = false; GameOptions.prefs(this).edit().putString("gpu_report", json).commit(); GpuProfile.forget();
+        probing = false;
+        GameOptions.prefs(this).edit().putString("gpu_report", json).commit();
+        GpuProfile.forget();
         if (isFinishing() || isDestroyed()) return;
-        boolean ok = false; String text;
+        boolean ok = false;
+        String text;
         try {
-            org.json.JSONObject j = new org.json.JSONObject(json); ok = j.optBoolean("loaded") && j.optInt("device") == 0;
-            text = ok ? j.optString("gpu") + "\nVulkan " + j.optString("vulkan") + "\n" + j.optString("driver").trim() + "\n\nEl driver funciona."
-                    : "El driver «" + GpuDrivers.describe(this) + "» no funciona en este teléfono: " + j.optString("error", "no pudo crear el dispositivo") + ".";
-            if (!(ok && j.optBoolean("descriptorIndexing")) && GpuDrivers.tryOther(this)) { probe(show); return; }   // el automatico prueba el otro
+            org.json.JSONObject j = new org.json.JSONObject(json);
+            ok = j.optBoolean("loaded") && j.optInt("device") == 0;
+            text = ok ? j.optString("gpu") + "\nVulkan " + j.optString("vulkan") + "\n" + j.optString("driver").trim() + "\n\nOK"
+                    : "Driver «" + GpuDrivers.describe(this) + "» error: " + j.optString("error", "device failed") + ".";
+            if (!(ok && j.optBoolean("descriptorIndexing")) && GpuDrivers.tryOther(this)) { probe(show); return; }
             if (ok && !j.optBoolean("descriptorIndexing")) {
-                text += "\n\nPero le falta «descriptor indexing», que el juego necesita: con este driver no arranca." + (GpuDrivers.bundledFits(this) ? " Elige Turnip." : " Prueba a actualizar el teléfono.") + ""; show = true;
+                text += "\n\nMissing descriptor indexing." + (GpuDrivers.bundledFits(this) ? " Try Turnip." : "");
+                show = true;
             }
-        } catch (org.json.JSONException e) { text = "No se pudo leer el resultado."; }
-        if (!ok && GpuDrivers.active(this) != null) {      // con el del telefono siempre se puede arrancar
-            GpuDrivers.select(this, GpuDrivers.SYSTEM); text += "\n\nSe usará el driver del teléfono."; show = true;
+        } catch (org.json.JSONException e) { text = "Cannot read GPU report."; }
+        if (!ok && GpuDrivers.active(this) != null) {
+            GpuDrivers.select(this, GpuDrivers.SYSTEM);
+            text += "\n\nFalling back to system driver.";
+            show = true;
         }
-        ((TextView) findViewById(android.R.id.summary)).setText(GpuProfile.of(this).describe());
+        TextView sum = findViewById(android.R.id.summary);
+        if (sum != null) sum.setText(GpuProfile.of(this).describe());
         refresh();
-        if (show) new AlertDialog.Builder(this).setTitle("GPU").setMessage(text).setPositiveButton("Entendido", null).show();
+        if (show) new AlertDialog.Builder(this).setTitle("GPU").setMessage(text).setPositiveButton("OK", null).show();
     }
+
     private void choose(GameOptions.Option o) {
-        int checked = 0; String current = GameOptions.get(this, o.key);
+        int checked = 0;
+        String current = GameOptions.get(this, o.key);
         for (int i = 0; i < o.values.length; i++) if (o.values[i].equals(current)) checked = i;
-        new AlertDialog.Builder(this).setTitle(optionTitle(o)).setSingleChoiceItems(optionLabels(o), checked, (d, which) -> {
-            GameOptions.set(this, o.key, o.values[which]); d.dismiss(); refresh(); }).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
+        new AlertDialog.Builder(this).setTitle(optionTitle(o))
+                .setSingleChoiceItems(optionLabels(o), checked, (d, which) -> {
+                    GameOptions.set(this, o.key, o.values[which]);
+                    d.dismiss();
+                    refresh();
+                }).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data); refresh();
+        super.onActivityResult(request, result, data);
+        refresh();
         if (request != PICK_DRIVER || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri zip = data.getData(); android.content.Context app = getApplicationContext();
+        Uri zip = data.getData();
+        android.content.Context app = getApplicationContext();
         new Thread(() -> {
-            String error = null; GpuDrivers.Driver d = null;
-            try { d = GpuDrivers.importZip(app, zip); GpuDrivers.select(app, d.id); } catch (Exception e) { android.util.Log.e("PES18", "driver", e); error = e.getMessage() == null ? e.toString() : e.getMessage(); }
-            String message = error == null ? "Driver instalado: " + d.name : "No se pudo importar: " + error; boolean ok = error == null;
-            main.post(() -> { Toast.makeText(app, message, Toast.LENGTH_LONG).show(); if (!isFinishing() && !isDestroyed()) { refresh(); if (ok) probe(true); } });
+            String error = null;
+            GpuDrivers.Driver d = null;
+            try { d = GpuDrivers.importZip(app, zip); GpuDrivers.select(app, d.id); }
+            catch (Exception e) { android.util.Log.e("PES18", "driver", e); error = e.getMessage() == null ? e.toString() : e.getMessage(); }
+            String message = error == null ? "Driver OK: " + d.name : "Error: " + error;
+            boolean ok = error == null;
+            main.post(() -> {
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show();
+                if (!isFinishing() && !isDestroyed()) { refresh(); if (ok) probe(true); }
+            });
         }, "driver").start();
     }
-    @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) { super.onRequestPermissionsResult(request, names, results); refresh(); }
+
+    @Override public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        refresh();
+    }
 
     private void launch() {
-        // A finished game's process keeps its memory: start from a clean one.
-        java.util.List<ActivityManager.RunningAppProcessInfo> all = ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getRunningAppProcesses();
+        List<ActivityManager.RunningAppProcessInfo> all = ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getRunningAppProcesses();
         if (all != null) for (ActivityManager.RunningAppProcessInfo p : all)
-            if (p.uid == android.os.Process.myUid() && p.processName.equals(getPackageName() + ":game")) android.os.Process.killProcess(p.pid);
+            if (p.uid == android.os.Process.myUid() && p.processName.equals(getPackageName() + ":game"))
+                android.os.Process.killProcess(p.pid);
         startActivity(new Intent(this, GameActivity.class));
     }
 
     private LinearLayout column() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
     private LinearLayout.LayoutParams params(int height, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, height); p.topMargin = dp(top); return p; }
+
     private View row(String title, String value, Runnable click) {
-        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(dp(12), dp(9), dp(12), dp(9));
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0x1AFFFFFF); bg.setCornerRadius(dp(10)); r.setBackground(bg);
-        r.setFocusable(true); r.setOnClickListener(v -> click.run());
-        r.addView(label(title, 14, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView t = label(value + "  ›", 13, 0xFFFF8A80, true); t.setGravity(Gravity.END); r.addView(t, new LinearLayout.LayoutParams(0, -2, 1.15f));
-        r.setLayoutParams(params(-2, 5)); return r;
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0x14FFFFFF);
+        bg.setStroke(dp(1), 0x1AFFFFFF);
+        bg.setCornerRadius(dp(10));
+        r.setBackground(bg);
+        r.setFocusable(true);
+        r.setOnClickListener(v -> click.run());
+        r.addView(label(title, 13, Color.WHITE, false), new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView t = label(value + "  ›", 12, FCB_BLUE_LIGHT, true);
+        t.setGravity(Gravity.END);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1.15f));
+        r.setLayoutParams(params(-2, 6));
+        return r;
     }
+
     private LinearLayout card() {
-        LinearLayout c = column(); c.setPadding(dp(16), dp(12), dp(16), dp(12));
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xCC0B0B10); bg.setCornerRadius(dp(16)); bg.setStroke(dp(1), 0x40FFFFFF); c.setBackground(bg); return c;
+        LinearLayout c = column();
+        c.setPadding(dp(16), dp(12), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(FCB_NAVY_CARD);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), 0x26FFFFFF);
+        c.setBackground(bg);
+        return c;
     }
+
     private Button button(String text, boolean primary) {
-        Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setTextColor(Color.WHITE); b.setTextSize(primary ? 22 : 14); b.setTypeface(Typeface.DEFAULT_BOLD);
-        if (primary) b.setLetterSpacing(.12f);
-        GradientDrawable bg = primary ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0xFFFF4B3E, 0xFFB00012}) : new GradientDrawable();
-        if (!primary) { bg.setColor(0x26FFFFFF); bg.setStroke(dp(1), 0x59FFFFFF); }
-        bg.setCornerRadius(dp(14)); b.setBackground(bg); b.setStateListAnimator(null); return b;
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable bg = primary
+                ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { FCB_GARNET, FCB_GARNET_BRIGHT, FCB_BLUE })
+                : new GradientDrawable();
+        if (!primary) {
+            bg.setColor(0xCC0A1228);
+            bg.setStroke(dp(1), 0x663A8DDE);
+        }
+        bg.setCornerRadius(dp(12));
+        b.setBackground(bg);
+        b.setStateListAnimator(null);
+        return b;
     }
-    private TextView label(String text, int sp, int color, boolean bold) { TextView t = new TextView(this); t.setText(text); t.setTextSize(sp); t.setTextColor(color); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
+
+    private Button slantedButton(String text, boolean primary) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(primary ? Color.WHITE : FCB_BLUE_LIGHT);
+        b.setTextSize(primary ? 18 : 15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(primary
+                ? new SlantedDrawable(FCB_GARNET, FCB_BLUE, 0x44FFFFFF, dp(12), dp(10))
+                : new SlantedDrawable(0xDD0B1226, 0xDD0B1226, 0x991B6FC2, dp(12), dp(10)));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private TextView label(String text, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** Custom Blaugrana backdrop: navy scrim, diagonal red/blue stripes, slanted left sidebar, and glowing seam. */
+    private final class BlaugranaBackdropView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        BlaugranaBackdropView(android.content.Context ctx) { super(ctx); }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+
+            // Deep Blaugrana directional scrim
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, 0, w, h,
+                    new int[] { 0xE8060A18, 0xB8070E22, 0x85003064, 0x856E0030 },
+                    new float[] { 0f, 0.45f, 0.78f, 1f }, Shader.TileMode.CLAMP));
+            c.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+
+            // Translucent diagonal Blaugrana stripes on the right
+            drawStripe(c, w * 0.62f, w * 0.68f, h, w * 0.14f, 0x42004D98);
+            drawStripe(c, w * 0.71f, w * 0.77f, h, w * 0.14f, 0x44A50044);
+            drawStripe(c, w * 0.80f, w * 0.85f, h, w * 0.14f, 0x33004D98);
+            drawStripe(c, w * 0.88f, w * 0.93f, h, w * 0.14f, 0x33A50044);
+
+            // Slanted left sidebar polygon
+            float topX = dp(224);
+            float botX = dp(196);
+            path.reset();
+            path.moveTo(0, 0);
+            path.lineTo(topX, 0);
+            path.lineTo(botX, h);
+            path.lineTo(0, h);
+            path.close();
+            paint.setShader(new LinearGradient(0, 0, 0, h, 0xF5060A18, 0xF0070D1E, Shader.TileMode.CLAMP));
+            c.drawPath(path, paint);
+            paint.setShader(null);
+
+            // Crisp Garnet -> Gold -> Blue diagonal seam line
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2));
+            paint.setShader(new LinearGradient(topX, 0, botX, h,
+                    new int[] { FCB_GARNET_BRIGHT, FCB_GOLD, FCB_BLUE_BRIGHT },
+                    new float[] { 0f, 0.5f, 1f }, Shader.TileMode.CLAMP));
+            c.drawLine(topX, 0, botX, h, paint);
+            paint.setShader(null);
+        }
+
+        private void drawStripe(Canvas c, float x1, float x2, float h, float skew, int color) {
+            path.reset();
+            path.moveTo(x1 + skew, 0);
+            path.lineTo(x2 + skew, 0);
+            path.lineTo(x2 - skew, h);
+            path.lineTo(x1 - skew, h);
+            path.close();
+            paint.setColor(color);
+            c.drawPath(path, paint);
+        }
+    }
+
+    /** Skewed parallelogram drawable for cards and hero buttons (keeps inner text crisp and straight). */
+    private static final class SlantedDrawable extends android.graphics.drawable.Drawable {
+        private final int startColor, endColor, strokeColor;
+        private final float radius, slant;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        SlantedDrawable(int startColor, int endColor, int strokeColor, float radius, float slant) {
+            this.startColor = startColor;
+            this.endColor = endColor;
+            this.strokeColor = strokeColor;
+            this.radius = radius;
+            this.slant = slant;
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(2.2f);
+            stroke.setColor(strokeColor);
+            fill.setStyle(Paint.Style.FILL);
+        }
+
+        @Override public void draw(Canvas c) {
+            Rect b = getBounds();
+            float w = b.width(), h = b.height();
+            float pad = 2f;
+            float s = Math.min(slant, w * 0.12f);
+            path.reset();
+            path.moveTo(b.left + s + pad, b.top + pad);
+            path.lineTo(b.right - pad, b.top + pad);
+            path.lineTo(b.right - s - pad, b.bottom - pad);
+            path.lineTo(b.left + pad, b.bottom - pad);
+            path.close();
+            fill.setPathEffect(new CornerPathEffect(radius));
+            stroke.setPathEffect(new CornerPathEffect(radius));
+            fill.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, startColor, endColor, Shader.TileMode.CLAMP));
+            c.drawPath(path, fill);
+            c.drawPath(path, stroke);
+        }
+
+        @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); stroke.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); stroke.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
 }
