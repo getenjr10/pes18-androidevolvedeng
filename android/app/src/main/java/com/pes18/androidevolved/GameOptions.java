@@ -18,13 +18,13 @@ final class GameOptions {
         new Option(LANGUAGE, "Idioma", "auto", new String[] {"auto", "mex", "eng", "ger", "fra", "ita"},
                 new String[] {"Automático", "Español latino · con el mod", "Inglés", "Alemán", "Francés", "Italiano"}),
         new Option(RESOLUTION, "Resolución", "auto", new String[] {"auto", "360p", "480p", "540p", "720p", "1080p"},
-                new String[] {"Automática", "360p · la más rápida", "480p · rápida", "540p", "720p · la original", "1080p · la más nítida"}),
+                new String[] {"Automática", "360p · la más rápida", "480p · rápida y estable", "540p · beta (sin probar)", "720p · la original", "1080p · beta (pesada)"}),
         new Option(FPS, "Imágenes por segundo", "60", new String[] {"60", "30"}, new String[] {"Hasta 60", "30 · menos calor y batería"}),
-        new Option(REPLAY_FPS, "FPS en repetición de gol", "60", new String[] {"60", "auto", "30"},
+        new Option(REPLAY_FPS, "FPS en repetición de gol", "auto", new String[] {"60", "auto", "30"},
                 new String[] {"60 · sin bajón en replay", "Automático 60/30", "30 · más estable en GPU lenta"}),
         new Option(ASPECT, "Imagen", "fit", new String[] {"fit", "stretch"}, new String[] {"16:9 original", "Toda la pantalla"}),
         new Option(MSAA, "Suavizado extra", "1", new String[] {"1", "2", "4"}, new String[] {"Desactivado", "MSAA 2x", "MSAA 4x"}),
-        new Option(FXAA, "Suavizado del juego", "true", new String[] {"true", "false"}, new String[] {"FXAA, como en la consola", "Desactivado · más rápido"}),
+        new Option(FXAA, "Suavizado del juego", "false", new String[] {"true", "false"}, new String[] {"FXAA, como en la consola", "Desactivado · más rápido"}),
         new Option(CORES, "Núcleos rápidos", "true", new String[] {"true", "false"}, new String[] {"Solo los rápidos", "Los que decida Android"}),
         new Option(SHOW_FPS, "Contador de FPS", "false", new String[] {"false", "true"}, new String[] {"Oculto", "Visible"}),
         new Option(LOG, "Registro", "info", new String[] {"info", "debug", "off"}, new String[] {"Normal", "Detallado", "Desactivado"}),
@@ -63,8 +63,8 @@ final class GameOptions {
         args.add("--pes18_frame_target_auto=" + (!replayFps.equals("60")));
         args.add("--pes18_cinematic_fps=" + (replayFps.equals("60") ? "60" : "30"));
         args.add("--pes18_cinematic_hold_ms=" + (replayFps.equals("60") ? "250" : replayFps.equals("auto") ? "500" : "1000"));
-        args.add("--renut_limiter_spin_hint=" + get(c, FPS).equals("60"));
-        args.add("--pes18_pipeline_wait_ms=" + (get(c, FPS).equals("60") ? "33" : "100"));
+        args.add("--renut_limiter_spin_hint=false");
+        args.add("--pes18_pipeline_wait_ms=100");
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));

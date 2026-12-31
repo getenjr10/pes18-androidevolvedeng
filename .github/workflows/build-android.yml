@@ -119,9 +119,9 @@ jobs:
         env:
           DEFAULT_XEX_URL: ${{ secrets.PES18_DEFAULT_XEX_URL }}
           JNILIBS_URL: ${{ secrets.PES18_JNILIBS_URL }}
-          SHADERS_URL: ${{ secrets.PES18_SHADERS_URL }}
+          SHADER_CACHE_URL: ${{ secrets.PES18_SHADER_CACHE_URL }}
         run: |
-          mkdir -p "${JNI_DIR}" app/assets
+          mkdir -p "${JNI_DIR}" app/assets out/shader_cache
 
           download_secret_file() {
             local URL="$1"
@@ -157,11 +157,16 @@ jobs:
             download_secret_file "${DEFAULT_XEX_URL}" app/assets/default.xex
           fi
 
-          if [ -n "${SHADERS_URL}" ]; then
-            mkdir -p out/renut_shader_dump
-            download_secret_file "${SHADERS_URL}" /tmp/shaders.zip
-            unzip -o -q -j /tmp/shaders.zip -d out/renut_shader_dump
-            rm -f /tmp/shaders.zip
+          if [ -n "${SHADER_CACHE_URL}" ] && [ ! -f "out/shader_cache/shader_cache.cpp" ]; then
+            echo "Downloading prebuilt shader_cache from secret URL..."
+            download_secret_file "${SHADER_CACHE_URL}" /tmp/shader_cache_dl
+            if file /tmp/shader_cache_dl | grep -qi zip; then
+              unzip -o /tmp/shader_cache_dl -d out/shader_cache
+            else
+              mv -f /tmp/shader_cache_dl out/shader_cache/shader_cache.cpp
+            fi
+            rm -f /tmp/shader_cache_dl
+            ls -lh out/shader_cache/
           fi
 
           if [ -f "default.xex" ] && [ ! -f "app/assets/default.xex" ]; then
@@ -237,6 +242,16 @@ jobs:
             app/generated
             out/renut_image.bin
           key: pes18-generated-v1-${{ hashFiles('app/renut_manifest.toml', 'app/renut_config.toml', 'app/config/**', 'app/overrides.toml', 'tools/post_codegen.py') }}
+
+      - name: Restore Android SPIR-V shader cache (out/shader_cache)
+        id: shader_cache
+        if: |
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true
+        uses: actions/cache/restore@v4
+        with:
+          path: out/shader_cache
+          key: pes18-shader-cache-v1-${{ hashFiles('app/src/renut_engine/gpu/shaders/shader_cache.h', 'tools/android/shader_cache.sh') }}
 
       - name: Generate app/generated/ from default.xex (ReXGlue codegen)
         if: |
@@ -494,49 +509,6 @@ jobs:
         env:
           ENABLE_LTO: ${{ inputs.enable_lto || false }}
         run: |
-          # Buat file .inc (SPIR-V) yang hilang dari sumber .comp/.frag/.vert
-          command -v glslangValidator >/dev/null || sudo apt-get install -y glslang-tools
-          python3 - <<'PY'
-          import os, re, subprocess, sys
-          files = {}
-          for top in ('app', 'sdk'):
-              for root, _, names in os.walk(top):
-                  for n in names:
-                      files.setdefault(n, []).append(os.path.join(root, n))
-          need = {}
-          for root, _, names in os.walk('app/src'):
-              for n in names:
-                  if n.endswith(('.cpp', '.h')):
-                      text = open(os.path.join(root, n), errors='ignore').read()
-                      for inc in re.findall(r'^\s*#\s*include\s*["<]([\w./-]+\.inc)[">]', text, re.M):
-                          base = os.path.basename(inc)
-                          if base not in files and not base.endswith('_generated.inc'):
-                              need[base] = os.path.join(root, inc)
-          bad = []
-          for base, out in sorted(need.items()):
-              stem = base[:-4]
-              src = [f for e in ('.comp', '.frag', '.vert') for f in files.get(stem + e, [])]
-              if not src:
-                  print('dilewati (bukan shader):', base)
-                  continue
-              os.makedirs(os.path.dirname(out), exist_ok=True)
-              r = subprocess.run(['glslangValidator', '-V', '--target-env', 'vulkan1.2', '-x', '-o', out, src[0]])
-              if r.returncode:
-                  bad.append(base + ': gagal dikompilasi dari ' + src[0])
-              else:
-                  print('dibuat:', out)
-          print(len(need), 'file .inc yang hilang,', len(bad), 'bermasalah')
-          if bad:
-              sys.exit('\n'.join(bad))
-          PY
-          # Lengkapi file FFmpeg yang hilang (config.h dll.) tanpa menimpa yang ada
-          git clone --depth 1 --branch xenia-ffmpeg-canary-full https://github.com/wmarti/FFmpeg.git /tmp/ffmpeg-src
-          rsync -a --ignore-existing --exclude=.git /tmp/ffmpeg-src/ sdk/thirdparty/FFmpeg/
-          # Header FFmpeg yang biasanya tidak ikut ter-commit (.gitignore)
-          AVU="sdk/thirdparty/FFmpeg/libavutil"
-          [ -f "${AVU}/avconfig.h" ] || printf '#ifndef AVUTIL_AVCONFIG_H\n#define AVUTIL_AVCONFIG_H\n#define AV_HAVE_BIGENDIAN 0\n#define AV_HAVE_FAST_UNALIGNED 1\n#endif\n' > "${AVU}/avconfig.h"
-          [ -f "${AVU}/ffversion.h" ] || printf '#ifndef AVUTIL_FFVERSION_H\n#define AVUTIL_FFVERSION_H\n#define FFMPEG_VERSION "n6.0"\n#endif\n' > "${AVU}/ffversion.h"
-          echo "Config FFmpeg yang ada:"; find sdk/thirdparty/FFmpeg -maxdepth 2 -name 'config*.h' || true
           echo "Active app/pes18_android_defaults.toml that will be compiled into libmain.so:"
           cat app/pes18_android_defaults.toml
 
@@ -551,14 +523,6 @@ jobs:
           fi
           "${SYS_PY}" -c "import xxhash; print('xxhash OK:', xxhash.__file__)"
 
-          DXC_DIR="app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin"
-          if [ ! -f "${DXC_DIR}/lib/x64/libdxcompiler.so" ]; then
-            git clone --depth 1 https://github.com/renderbag/dxc-bin.git /tmp/dxc-bin
-            rm -rf /tmp/dxc-bin/.git
-            mkdir -p "${DXC_DIR}"
-            cp -r /tmp/dxc-bin/. "${DXC_DIR}/"
-            test -f "${DXC_DIR}/lib/x64/libdxcompiler.so"
-          fi
           DXC_BIN="app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/x64/dxc-linux"
           [ -f "${DXC_BIN}" ] && chmod +x "${DXC_BIN}" || true
 
@@ -566,17 +530,28 @@ jobs:
           ls -lh app/assets/default.xex app/generated/rexglue.cmake out/shader_cache/shader_cache.cpp 2>&1 || true
 
           if [ ! -f "out/shader_cache/shader_cache.cpp" ] && [ -f "tools/android/shader_cache.sh" ]; then
-            echo "Generating Android SPIR-V shader cache via tools/android/shader_cache.sh..."
+            echo "Inspecting tools/android/shader_cache.sh:"
+            nl -ba tools/android/shader_cache.sh | head -n 80 || true
+            if [ ! -f "app/assets/default.xex" ]; then
+              echo "::error::Cannot generate out/shader_cache/shader_cache.cpp: app/assets/default.xex is missing."
+              echo "::error::Provide PES18_DEFAULT_XEX_URL or a prebuilt PES18_SHADER_CACHE_URL secret."
+              exit 1
+            fi
+            GAME_DIR_ARG="$(pwd)/app/assets"
+            echo "Generating Android SPIR-V shader cache via tools/android/shader_cache.sh ${GAME_DIR_ARG}..."
             chmod +x tools/android/shader_cache.sh
-            mkdir -p out/gamedata
-            cp app/assets/default.xex out/gamedata/
-            head -c 4096 /dev/zero > out/gamedata/dt15_x36.cpk
-            command -v clang++ >/dev/null || sudo apt-get install -y clang
-            export XENOS_RECOMP_CMAKE_ARGS="-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
-            tools/android/shader_cache.sh "$GITHUB_WORKSPACE/out/gamedata"
+            bash tools/android/shader_cache.sh "${GAME_DIR_ARG}"
+            if [ ! -f "out/shader_cache/shader_cache.cpp" ]; then
+              echo "::error::tools/android/shader_cache.sh finished without creating out/shader_cache/shader_cache.cpp."
+              ls -la out/shader_cache 2>&1 || true
+              exit 1
+            fi
+            ls -lh out/shader_cache/
           fi
 
           if [ "${{ steps.check.outputs.has_build_script }}" = "true" ]; then
+            echo "Inspecting tools/android/build_native.sh header:"
+            nl -ba tools/android/build_native.sh | head -n 60 || true
             chmod +x tools/android/build_native.sh
             tools/android/build_native.sh
           elif [ "${{ steps.check.outputs.has_sdk }}" = "true" ] && [ -f "app/generated/rexglue.cmake" ]; then
@@ -612,6 +587,17 @@ jobs:
           ls -lh "${JNI_DIR}/"
           test -f "${JNI_DIR}/libmain.so"
 
+      - name: Save Android SPIR-V shader cache (out/shader_cache)
+        if: |
+          ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
+          inputs.rebuild_native == true) &&
+          steps.shader_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: out/shader_cache
+          key: ${{ steps.shader_cache.outputs.cache-primary-key }}
+
       - name: Decode optional release keystore
         env:
           KEYSTORE_B64: ${{ secrets.PES18_KEYSTORE_BASE64 }}
@@ -630,7 +616,6 @@ jobs:
           PES18_KEY_ALIAS: ${{ secrets.PES18_KEY_ALIAS }}
           PES18_KEY_PASSWORD: ${{ secrets.PES18_KEY_PASSWORD }}
         run: |
-          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           TASK="assembleRelease"
           if [ "${{ inputs.build_type }}" = "debug" ]; then

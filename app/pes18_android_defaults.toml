@@ -26,23 +26,24 @@ renut_post_process_precision = "Game"
 pes18_local_players = 8
 pes18_extra_players_sides = ""
 frame_cap = "60"
-# Keep goal replays, celebrations and close-ups at 60 FPS instead of locking them to 30 FPS on a GPU spike.
-pes18_frame_target_auto = false
-pes18_cinematic_fps = 60
-pes18_cinematic_hold_ms = 250
-# Avoid ~65k yield syscalls/s in the frame limiter on Kryo big cores (Snapdragon 845 / 8xx).
-renut_limiter_spin_hint = true
+# Switch to 30 FPS in heavy replays/close-ups only when the GPU cannot hold 60 FPS (avoids Adreno 630 stalls).
+pes18_frame_target_auto = true
+pes18_cinematic_fps = 30
+pes18_cinematic_hold_ms = 500
+# Disabled on Android Linux: all threads share the 4 big cores on SD845, so busy-spinning heats and starves audio/workers.
+renut_limiter_spin_hint = false
 # El partido avanza un sesentavo de segundo por fotograma: con la GPU por debajo de 60 iria a camara lenta. Se simulan
 # todos y se dibujan los que la GPU pueda; como mucho, tres seguidos sin dibujar.
 pes18_frame_skip = 3
-# Un shader nuevo puede tardar 3 s en el driver de un movil: lo que lo usa aparece al estar listo, sin parar el juego.
-pes18_pipeline_wait_ms = 33
+# Give slow mobile drivers up to 100 ms/frame to finish pending 3D scene pipelines instead of leaving the pitch blank at 33 ms.
+pes18_pipeline_wait_ms = 100
 input_xbox_layout = true
 renut_lsfg_mode = 0
 # Con un fotograma de adelanto, los vertices que cambian en cada fotograma se copian al encolar (sin ellas, mallas rotas).
 sasrt_renut_kick_stream_copies = true
-# La mitad de memoria y de ancho de banda en los destinos HDR.
-renut_format_7e3_rg11b10 = true
-pes18_host_mips_off_classes = 15
+# Use exact FP16 for 7e3 HDR targets on Android (RG11B10 is non-exact and lacks alpha / resolve conversion on Vulkan mobile).
+renut_format_7e3_rg11b10 = false
+# Keep host mip levels enabled for scaled resolutions to avoid sampling artifacts on non-1x targets.
+pes18_host_mips_off_classes = 0
 # Los botones de Xbox en los textos del juego, como en los botones tactiles y en los mandos de Android.
 pes18_switch_prompts = false

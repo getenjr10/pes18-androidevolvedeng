@@ -44,10 +44,10 @@ export const ALL_OPTIONS: GameOptionDef[] = [
     labels: [
       'Automática',
       '360p · la más rápida',
-      '480p · rápida',
-      '540p',
+      '480p · rápida y estable',
+      '540p · beta (sin probar)',
       '720p · la original',
-      '1080p · la más nítida',
+      '1080p · beta (pesada)',
     ],
   },
   {
@@ -60,7 +60,7 @@ export const ALL_OPTIONS: GameOptionDef[] = [
   {
     key: OPTION_KEYS.REPLAY_FPS,
     title: 'FPS en repetición de gol',
-    def: '60',
+    def: 'auto',
     values: ['60', 'auto', '30'],
     labels: ['60 · sin bajón en replay', 'Automático 60/30', '30 · GPU lenta'],
   },
@@ -81,7 +81,7 @@ export const ALL_OPTIONS: GameOptionDef[] = [
   {
     key: OPTION_KEYS.FXAA,
     title: 'Suavizado del juego',
-    def: 'true',
+    def: 'false',
     values: ['true', 'false'],
     labels: ['FXAA, como en la consola', 'Desactivado · más rápido'],
   },
@@ -195,8 +195,8 @@ export function buildLaunchArguments(params: {
   args.push(`--pes18_frame_target_auto=${replayFps !== '60'}`);
   args.push(`--pes18_cinematic_fps=${replayFps === '60' ? '60' : '30'}`);
   args.push(`--pes18_cinematic_hold_ms=${replayFps === '60' ? '250' : replayFps === 'auto' ? '500' : '1000'}`);
-  args.push(`--renut_limiter_spin_hint=${drawFps === '60'}`);
-  args.push(`--pes18_pipeline_wait_ms=${drawFps === '60' ? '33' : '100'}`);
+  args.push(`--renut_limiter_spin_hint=false`);
+  args.push(`--pes18_pipeline_wait_ms=100`);
   args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
   args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
   args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);

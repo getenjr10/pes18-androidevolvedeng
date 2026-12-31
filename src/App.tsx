@@ -132,13 +132,13 @@ export function App() {
     setPrefs((prev) => {
       const next: PrefsMap = {
         ...prev,
-        [OPTION_KEYS.RESOLUTION]: '1080p',
+        [OPTION_KEYS.RESOLUTION]: '720p',
         [OPTION_KEYS.FPS]: '60',
-        [OPTION_KEYS.REPLAY_FPS]: '60',
+        [OPTION_KEYS.REPLAY_FPS]: 'auto',
         [OPTION_KEYS.MSAA]: '1',
         [OPTION_KEYS.FXAA]: 'false',
         [OPTION_KEYS.CORES]: 'true',
-        [OPTION_KEYS.LOG]: 'off',
+        [OPTION_KEYS.LOG]: 'info',
         gpu_driver: DRIVER_BUNDLED,
       };
       savePrefs(next);

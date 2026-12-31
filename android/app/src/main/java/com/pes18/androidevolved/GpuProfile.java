@@ -54,6 +54,11 @@ final class GpuProfile {
         if (of(c).family == Family.ADRENO && of(c).model > 0) return of(c).model >= 800;
         return Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL.matches("SM8(735|750|845|850).*");
     }
+    /** Adreno 630 (Snapdragon 845): 720p nativo (1x) con FXAA off y replay auto para evitar black screen y lag. */
+    static boolean adreno630(Context c) {
+        if (of(c).family == Family.ADRENO && of(c).model == 630) return true;
+        return Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL.matches("SDM845.*");
+    }
     static String soc() {
         if (Build.VERSION.SDK_INT >= 31 && !Build.SOC_MODEL.equals(Build.UNKNOWN)) return Build.SOC_MANUFACTURER + " " + Build.SOC_MODEL;
         return Build.HARDWARE;
