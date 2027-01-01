@@ -318,6 +318,11 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             NativeBridge.setOption("pes18_crowd_keep_depth", value.equals("off") ? "false" : "true");
             NativeBridge.setOption("pes18_host_mips_skip", value.equals("full") ? "0" : value.equals("reduced") ? "1" : "31");
         }));
+        panel.addView(choiceGroup("Gaya kamera", new String[] {"Original", "Broadcast", "FC26-style"},
+                GameOptions.get(this, GameOptions.CAMERA), value -> {
+            GameOptions.set(this, GameOptions.CAMERA, value);
+            NativeBridge.setOption("pes18_camera_preset", value);
+        }));
         panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
         panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
         panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
@@ -394,6 +399,9 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
                     : "full".equals(value) ? "Penuh"
                     : "reduced".equals(value) ? "Dikurangi"
                     : "off".equals(value) ? "Mati"
+                    : "Original".equals(value) ? "PES asli"
+                    : "Broadcast".equals(value) ? "Broadcast"
+                    : "FC26-style".equals(value) ? "FC26-style"
                     : value + "°C");
             b.setAllCaps(false);
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);

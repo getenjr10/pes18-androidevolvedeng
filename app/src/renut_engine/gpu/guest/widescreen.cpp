@@ -25,6 +25,11 @@ REXCVAR_DEFINE_STRING(renut_aspect_ratio, "Auto", "Nuts&Bolts/Graphics",
                       "Takes effect on restart.")
     .allowed({"Auto", "16:9", "21:9", "32:9"});
 
+REXCVAR_DEFINE_STRING(pes18_camera_preset, "Original", "PES18/Camera",
+                      "Match camera profile. Original uses PES 2018's camera; Broadcast gives a wider "
+                      "stadium view; FC26-style gives a wider, lower broadcast-style field of view.")
+    .allowed({"Original", "Broadcast", "FC26-style"});
+
 namespace renut::gpu {
 
 namespace {
@@ -169,9 +174,16 @@ u32 PoolAllocationBytes(u32 bytes) {
 // screen's extra width: the viewports the game derives from the screen width
 // widen by as much. 4:3 viewports are the game's own and keep theirs.
 void WidenAspect(PPCContext &ctx, u32 mode) {
-  if (mode == kAspectMode4x3 || !Widened())
+  if (mode == kAspectMode4x3)
     return;
-  const float scale = float(GuestScreenWidth()) / float(kNativeWidth);
+  float scale = 1.0f;
+  if (Widened())
+    scale *= float(GuestScreenWidth()) / float(kNativeWidth);
+  const std::string preset = REXCVAR_GET(pes18_camera_preset);
+  if (preset == "Broadcast")
+    scale *= 1.05f;
+  else if (preset == "FC26-style")
+    scale *= 1.12f;
   ctx.f1.f64 = double(float(ctx.f1.f64) * scale);
 }
 
