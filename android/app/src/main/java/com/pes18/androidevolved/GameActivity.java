@@ -323,6 +323,12 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             GameOptions.set(this, GameOptions.CAMERA, value);
             NativeBridge.setOption("pes18_camera_preset", value);
         }));
+        panel.addView(choiceGroup("Profil warna", new String[] {"Original", "Modern", "Vibrant"},
+                GameOptions.get(this, GameOptions.COLOR_PROFILE), value -> {
+            GameOptions.set(this, GameOptions.COLOR_PROFILE, value);
+            NativeBridge.setOption("banjo_renut_game_gamma", value.equals("Original") ? "false" : "true");
+            NativeBridge.setOption("ssasr_brightness", value.equals("Original") ? "0" : value.equals("Modern") ? "1" : "2");
+        }));
         panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
         panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
         panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
@@ -402,6 +408,8 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
                     : "Original".equals(value) ? "PES asli"
                     : "Broadcast".equals(value) ? "Broadcast"
                     : "FC26-style".equals(value) ? "FC26-style"
+                    : "Modern".equals(value) ? "Modern"
+                    : "Vibrant".equals(value) ? "Vibrant"
                     : value + "°C");
             b.setAllCaps(false);
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);

@@ -9,7 +9,7 @@ final class GameOptions {
     static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", REPLAY_FPS = "replay_fps",
             MENU_AHEAD = "menu_ahead", PIPELINE_WAIT = "pipeline_wait", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
             SHOW_FPS = "show_fps", THERMAL_LIMIT = "thermal_limit", SHADOWS = "shadows", STADIUM = "stadium", CAMERA = "camera",
-            CORES = "cores", LOG = "log";
+            COLOR_PROFILE = "color_profile", CORES = "cores", LOG = "log";
 
     static final class Option {
         final String key, title, def; final String[] values, labels;
@@ -34,6 +34,8 @@ final class GameOptions {
                 new String[] {"Penuh", "Dikurangi", "Mati"}),
         new Option(CAMERA, "Gaya kamera", "Original", new String[] {"Original", "Broadcast", "FC26-style"},
                 new String[] {"PES 2018 asli", "Broadcast lebar", "FC26-style lebar"}),
+        new Option(COLOR_PROFILE, "Profil warna", "Original", new String[] {"Original", "Modern", "Vibrant"},
+                new String[] {"PES 2018 asli", "Kontras dan cahaya modern", "Lebih cerah dan lebih hidup"}),
         new Option(ASPECT, "Imagen", "fit", new String[] {"fit", "stretch"}, new String[] {"16:9 original", "Toda la pantalla"}),
         new Option(MSAA, "Suavizado extra", "1", new String[] {"1", "2", "4"}, new String[] {"Desactivado", "MSAA 2x", "MSAA 4x"}),
         new Option(FXAA, "Suavizado del juego", "false", new String[] {"true", "false"}, new String[] {"FXAA, como en la consola", "Desactivado · más rápido"}),
@@ -86,6 +88,9 @@ final class GameOptions {
         args.add("--pes18_crowd_keep_depth=" + !stadium.equals("off"));
         args.add("--pes18_host_mips_skip=" + (stadium.equals("full") ? "0" : stadium.equals("reduced") ? "1" : "31"));
         args.add("--pes18_camera_preset=" + get(c, CAMERA));
+        String color = get(c, COLOR_PROFILE);
+        args.add("--banjo_renut_game_gamma=" + !color.equals("Original"));
+        args.add("--ssasr_brightness=" + (color.equals("Original") ? "0" : color.equals("Modern") ? "1" : "2"));
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));
