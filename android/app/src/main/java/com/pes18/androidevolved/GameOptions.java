@@ -8,7 +8,8 @@ import java.util.List;
 final class GameOptions {
     static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", REPLAY_FPS = "replay_fps",
             MENU_AHEAD = "menu_ahead", PIPELINE_WAIT = "pipeline_wait", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
-            SHOW_FPS = "show_fps", THERMAL_LIMIT = "thermal_limit", CORES = "cores", LOG = "log";
+            SHOW_FPS = "show_fps", THERMAL_LIMIT = "thermal_limit", SHADOWS = "shadows", STADIUM = "stadium",
+            CORES = "cores", LOG = "log";
 
     static final class Option {
         final String key, title, def; final String[] values, labels;
@@ -27,6 +28,10 @@ final class GameOptions {
                 new String[] {"Fluido · sin pausa de menú", "Estricto · original (0 frames)"}),
         new Option(PIPELINE_WAIT, "Espera de shaders (ms)", "50", new String[] {"0", "33", "50", "100"},
                 new String[] {"0 ms · más fluido (pop-in)", "33 ms · rápido", "50 ms · equilibrado", "100 ms · evita campo vacío"}),
+        new Option(SHADOWS, "Bayangan", "full", new String[] {"full", "reduced", "off"},
+                new String[] {"Penuh", "Dikurangi", "Mati"}),
+        new Option(STADIUM, "Penonton stadion", "full", new String[] {"full", "reduced", "off"},
+                new String[] {"Penuh", "Dikurangi", "Mati"}),
         new Option(ASPECT, "Imagen", "fit", new String[] {"fit", "stretch"}, new String[] {"16:9 original", "Toda la pantalla"}),
         new Option(MSAA, "Suavizado extra", "1", new String[] {"1", "2", "4"}, new String[] {"Desactivado", "MSAA 2x", "MSAA 4x"}),
         new Option(FXAA, "Suavizado del juego", "false", new String[] {"true", "false"}, new String[] {"FXAA, como en la consola", "Desactivado · más rápido"}),
@@ -71,6 +76,13 @@ final class GameOptions {
         args.add("--renut_limiter_spin_hint=false");
         args.add("--pes18_menu_frames_ahead0=" + get(c, MENU_AHEAD).equals("false"));
         args.add("--pes18_pipeline_wait_ms=" + get(c, PIPELINE_WAIT));
+        String shadows = get(c, SHADOWS);
+        args.add("--disable_shadows=" + shadows.equals("off"));
+        args.add("--disable_cao=" + !shadows.equals("full"));
+        String stadium = get(c, STADIUM);
+        args.add("--pes18_crowd_merge=" + stadium.equals("full"));
+        args.add("--pes18_crowd_keep_depth=" + !stadium.equals("off"));
+        args.add("--pes18_host_mips_skip=" + (stadium.equals("full") ? "0" : stadium.equals("reduced") ? "1" : "31"));
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));

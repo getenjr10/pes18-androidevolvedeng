@@ -305,6 +305,19 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             thermalAppliedFps = -1;
             applyThermalLimit();
         }));
+        panel.addView(choiceGroup("Bayangan", new String[] {"full", "reduced", "off"},
+                GameOptions.get(this, GameOptions.SHADOWS), value -> {
+            GameOptions.set(this, GameOptions.SHADOWS, value);
+            NativeBridge.setOption("disable_shadows", value.equals("off") ? "true" : "false");
+            NativeBridge.setOption("disable_cao", value.equals("full") ? "false" : "true");
+        }));
+        panel.addView(choiceGroup("Penonton stadion", new String[] {"full", "reduced", "off"},
+                GameOptions.get(this, GameOptions.STADIUM), value -> {
+            GameOptions.set(this, GameOptions.STADIUM, value);
+            NativeBridge.setOption("pes18_crowd_merge", value.equals("full") ? "true" : "false");
+            NativeBridge.setOption("pes18_crowd_keep_depth", value.equals("off") ? "false" : "true");
+            NativeBridge.setOption("pes18_host_mips_skip", value.equals("full") ? "0" : value.equals("reduced") ? "1" : "31");
+        }));
         panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
         panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
         panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
@@ -378,6 +391,9 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             Button b = new Button(this);
             b.setText("0".equals(value) ? "Tanpa batas"
                     : ("30".equals(value) || "60".equals(value) || "120".equals(value)) ? value + " FPS"
+                    : "full".equals(value) ? "Penuh"
+                    : "reduced".equals(value) ? "Dikurangi"
+                    : "off".equals(value) ? "Mati"
                     : value + "°C");
             b.setAllCaps(false);
             b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
