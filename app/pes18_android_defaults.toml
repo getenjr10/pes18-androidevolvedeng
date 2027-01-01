@@ -19,6 +19,11 @@ banjo_hot_guard_calls = 0
 banjo_hot_guard_period = 0
 
 pes18_menu_frames_ahead0 = true
+# Tim dan klub yang memakai kit/crest komposit harus tetap sinkron saat masuk menu maupun saat pertandingan.
+pes18_writeback_composed_rate = true
+pes18_resolve_kick_wait = true
+pes18_texture_whole_hash = true
+pes18_release_written_back_frames = 600
 banjo_renut_smaa_after_ps = "BE2F7EB33377CBFC"
 renut_aa_docked = "Off"
 renut_aa_handheld = "Off"
