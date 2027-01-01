@@ -38,7 +38,7 @@ std::string Probe(const char *hooks, const char *temp, const char *directory, co
   if (version)
     version(&loader);
   VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-  app.apiVersion = std::min<uint32_t>(loader, VK_API_VERSION_1_3);
+  app.apiVersion = std::min<uint32_t>(loader, VK_API_VERSION_1_4);
   VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
   info.pApplicationInfo = &app;
   VkInstance instance = VK_NULL_HANDLE;
@@ -84,6 +84,7 @@ std::string Probe(const char *hooks, const char *temp, const char *directory, co
   VkPhysicalDeviceDescriptorIndexingFeatures indexing{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES};
   VkPhysicalDeviceBufferDeviceAddressFeatures address{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES};
   const bool v12 = props.apiVersion >= VK_API_VERSION_1_2;
+  const bool v14 = props.apiVersion >= VK_API_VERSION_1_4;
   if (vkGetPhysicalDeviceFeatures2) {
     VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     void **next = &f2.pNext;
@@ -133,6 +134,7 @@ std::string Probe(const char *hooks, const char *temp, const char *directory, co
                     "\",\"driver\":" + Json(std::string(driver.driverName) + " " + driver.driverInfo) +
                     ",\"vendor\":" + std::to_string(props.vendorID) + ",\"driverVersion\":" + std::to_string(props.driverVersion);
   const std::pair<const char *, bool> flags[] = {
+      {"vulkan14", v14},
       {"descriptorIndexing", indexing.runtimeDescriptorArray && indexing.descriptorBindingPartiallyBound},
       {"bufferDeviceAddress", address.bufferDeviceAddress},
       {"shaderInt64", features.shaderInt64},

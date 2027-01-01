@@ -16,7 +16,7 @@ import java.util.*;
 
 /** Peluncur PES 2018 Android Evolved bergaya miring (Blaugrana / Barcelona merah-biru). */
 public final class LauncherActivity extends Activity {
-    private static final int PICK_DRIVER = 1, ASK_ACCESS = 2;
+    private static final int PICK_DRIVER = 1, ASK_ACCESS = 2, PICK_PATCH = 3, PICK_PATCH_FOLDER = 4;
     private static final int FCB_NAVY = 0xFF070B18;
     private static final int FCB_NAVY_CARD = 0xDA080E20;
     private static final int FCB_BLUE = 0xFF004D98;
@@ -702,6 +702,9 @@ public final class LauncherActivity extends Activity {
         Button manage = button(tr("Elegir otra carpeta", "Choose another folder", "Pilih folder patch lain"), true);
         manage.setOnClickListener(v -> showMods(true));
         card.addView(manage, params(dp(44), 12));
+        Button install = button(tr("Instalar patch", "Install patch", "Pasang patch"), true);
+        install.setOnClickListener(v -> showInstallPatchPicker());
+        card.addView(install, params(dp(44), 10));
     }
 
     private void buildFilesTab(boolean allowed, String problem) {
@@ -801,6 +804,33 @@ public final class LauncherActivity extends Activity {
         b.setOnDismissListener(d -> refresh()).show();
     }
 
+    private void showInstallPatchPicker() {
+        new AlertDialog.Builder(this).setTitle(tr("Instalar patch", "Install patch", "Pasang patch"))
+                .setItems(new String[]{
+                        tr("Archivo CPK", "CPK file", "File CPK"),
+                        tr("ZIP con CPK", "ZIP containing CPK", "ZIP berisi CPK"),
+                        tr("Carpeta de patch", "Patch folder", "Folder patch")
+                }, (d, which) -> {
+                    if (which == 2) {
+                        try {
+                            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_PATCH_FOLDER);
+                        } catch (android.content.ActivityNotFoundException e) {
+                            Toast.makeText(this, tr("No hay selector de carpetas.", "No folder picker is available.", "Tidak ada pemilih folder."), Toast.LENGTH_LONG).show();
+                        }
+                    } else {
+                        try {
+                            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE)
+                                    .setType(which == 0 ? "*/*" : "application/zip"), PICK_PATCH);
+                        } catch (android.content.ActivityNotFoundException e) {
+                            Toast.makeText(this, tr("No hay selector de archivos.", "No file picker is available.", "Tidak ada pemilih file."), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                }).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
+    }
+
     private void showDrivers() {
         List<String> ids = new ArrayList<>(), names = new ArrayList<>();
         List<GpuDrivers.Driver> imported = GpuDrivers.imported(this);
@@ -890,6 +920,20 @@ public final class LauncherActivity extends Activity {
         if (show) new AlertDialog.Builder(this).setTitle("GPU").setMessage(text).setPositiveButton("OK", null).show();
     }
 
+    private String contentName(Uri uri) {
+        try (android.database.Cursor cursor = getContentResolver().query(uri,
+                new String[]{android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null && !name.isEmpty()) return name;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        String name = uri.getLastPathSegment();
+        return name == null || name.isEmpty() ? "Imported patch" : name;
+    }
+
     private void choose(GameOptions.Option o) {
         int checked = 0;
         String current = GameOptions.get(this, o.key);
@@ -905,6 +949,50 @@ public final class LauncherActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         refresh();
+        if (result == RESULT_OK && data != null && data.getData() != null) {
+            Uri patchUri = data.getData();
+            if (request == PICK_PATCH) {
+                String displayName = contentName(patchUri);
+                android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    String error = null;
+                    try {
+                        PatchArchive.installFile(app, patchUri, displayName);
+                    } catch (Exception e) {
+                        android.util.Log.e("PES18", "patch", e);
+                        error = e.getMessage() == null ? e.toString() : e.getMessage();
+                    }
+                    String message = error == null
+                            ? tr("Patch instalado. Actívalo en la lista.", "Patch installed. Enable it in the list.", "Patch dipasang. Aktifkan di daftar.")
+                            : tr("No se pudo instalar: ", "Could not install: ", "Gagal memasang: ") + error;
+                    main.post(() -> { Toast.makeText(app, message, Toast.LENGTH_LONG).show(); refresh(); });
+                }, "patch-install").start();
+                return;
+            }
+            if (request == PICK_PATCH_FOLDER) {
+                try {
+                    getContentResolver().takePersistableUriPermission(patchUri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) {
+                }
+                String displayName = contentName(patchUri);
+                android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    String error = null;
+                    try {
+                        PatchArchive.installFolder(app, patchUri, displayName);
+                    } catch (Exception e) {
+                        android.util.Log.e("PES18", "patch-folder", e);
+                        error = e.getMessage() == null ? e.toString() : e.getMessage();
+                    }
+                    String message = error == null
+                            ? tr("Carpeta de patch instalada.", "Patch folder installed.", "Folder patch dipasang.")
+                            : tr("No se pudo instalar: ", "Could not install: ", "Gagal memasang: ") + error;
+                    main.post(() -> { Toast.makeText(app, message, Toast.LENGTH_LONG).show(); refresh(); });
+                }, "patch-folder-install").start();
+                return;
+            }
+        }
         if (request != PICK_DRIVER || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri zip = data.getData();
         android.content.Context app = getApplicationContext();
