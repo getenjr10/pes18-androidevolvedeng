@@ -8,7 +8,7 @@ import java.util.List;
 final class GameOptions {
     static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", REPLAY_FPS = "replay_fps",
             MENU_AHEAD = "menu_ahead", PIPELINE_WAIT = "pipeline_wait", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
-            SHOW_FPS = "show_fps", CORES = "cores", LOG = "log";
+            SHOW_FPS = "show_fps", THERMAL_LIMIT = "thermal_limit", CORES = "cores", LOG = "log";
 
     static final class Option {
         final String key, title, def; final String[] values, labels;
@@ -20,7 +20,7 @@ final class GameOptions {
                 new String[] {"Automático", "Español latino · con el mod", "Inglés", "Alemán", "Francés", "Italiano"}),
         new Option(RESOLUTION, "Resolución", "auto", new String[] {"auto", "360p", "480p", "540p", "720p", "1080p"},
                 new String[] {"Automática", "360p · la más rápida", "480p · rápida y estable", "540p · beta (sin probar)", "720p · la original", "1080p · beta (pesada)"}),
-        new Option(FPS, "Imágenes por segundo", "60", new String[] {"60", "30"}, new String[] {"Hasta 60", "30 · menos calor y batería"}),
+        new Option(FPS, "Imágenes por segundo", "60", new String[] {"60", "30", "120"}, new String[] {"Hasta 60", "30 · menos calor y batería", "Hasta 120"}),
         new Option(REPLAY_FPS, "FPS en repetición de gol", "auto", new String[] {"60", "auto", "30"},
                 new String[] {"60 · sin bajón en replay", "Automático 60/30", "30 · más estable en GPU lenta"}),
         new Option(MENU_AHEAD, "Fluidez del menú (club)", "true", new String[] {"true", "false"},

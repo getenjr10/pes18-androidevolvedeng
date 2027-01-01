@@ -14,6 +14,8 @@ import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
+import java.io.FileReader;
+import java.io.BufferedReader;
 import java.util.*;
 import org.libsdl.app.SDLActivity;
 
@@ -23,6 +25,7 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
     private TouchControlsView controls; private LinearLayout toolbar; private TextView fps; private InputManager inputManager;
     private final Handler main = new Handler(Looper.getMainLooper());
     private long drawnAt, drawnBefore;
+    private int thermalAppliedFps = -1;
     private final Runnable fpsTick = new Runnable() { @Override public void run() {
         try {
             long now = SystemClock.elapsedRealtime(), drawn = NativeBridge.framesDrawn(); float speed = NativeBridge.speed();
@@ -31,6 +34,10 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             drawnAt = now; drawnBefore = drawn;
         } catch (UnsatisfiedLinkError ignored) { }
         main.postDelayed(this, 1000);
+    } };
+    private final Runnable thermalTick = new Runnable() { @Override public void run() {
+        applyThermalLimit();
+        main.postDelayed(this, 3000);
     } };
 
     @Override protected String[] getLibraries() { return new String[] {"SDL3", "main"}; }
@@ -97,9 +104,12 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         super.onResume();
         if (mBrokenLibraries || controls == null) return;
         inputManager.registerInputDeviceListener(this, null); refreshGamepads(); NativeBridge.setPaused(false);
+        main.removeCallbacks(thermalTick);
+        main.post(thermalTick);
     }
     @Override protected void onPause() {
         if (!mBrokenLibraries) NativeBridge.setPaused(true);
+        main.removeCallbacks(thermalTick);
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
         if (controls != null && controls.isEditing()) controls.setEditing(false);
         super.onPause();
@@ -285,6 +295,16 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             GameOptions.set(this, GameOptions.ASPECT, on ? "stretch" : "fit"); NativeBridge.setOption("pes18_present_stretch", on ? "true" : "false"); }));
         panel.addView(toggle("Penghitung FPS", GameOptions.get(this, GameOptions.SHOW_FPS).equals("true"), on -> {
             GameOptions.set(this, GameOptions.SHOW_FPS, on ? "true" : "false"); showFps(on); }));
+        panel.addView(choiceGroup("Batas frame rate", new String[] {"30", "60", "120"}, GameOptions.get(this, GameOptions.FPS), value -> {
+            GameOptions.set(this, GameOptions.FPS, value);
+            NativeBridge.setFrameCap(Integer.parseInt(value));
+        }));
+        panel.addView(choiceGroup("Batas suhu", new String[] {"0", "42", "40", "38"},
+                GameOptions.prefs(this).getString(GameOptions.THERMAL_LIMIT, "0"), value -> {
+            GameOptions.prefs(this).edit().putString(GameOptions.THERMAL_LIMIT, value).commit();
+            thermalAppliedFps = -1;
+            applyThermalLimit();
+        }));
         panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
         panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
         panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
@@ -303,6 +323,76 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
 
     private interface OnValue {
         void set(int value);
+    }
+
+    private void applyThermalLimit() {
+        int limit;
+        try {
+            limit = Integer.parseInt(GameOptions.prefs(this).getString(GameOptions.THERMAL_LIMIT, "0"));
+        } catch (NumberFormatException e) {
+            limit = 0;
+        }
+        int target;
+        if (limit > 0) {
+            int temp = readCpuTemperature();
+            target = temp >= limit ? 30 : Integer.parseInt(GameOptions.get(this, GameOptions.FPS));
+        } else {
+            target = Integer.parseInt(GameOptions.get(this, GameOptions.FPS));
+        }
+        if (thermalAppliedFps != target) {
+            thermalAppliedFps = target;
+            NativeBridge.setFrameCap(target);
+        }
+    }
+
+    private int readCpuTemperature() {
+        File root = new File("/sys/class/thermal");
+        File[] zones = root.listFiles((dir, name) -> name.startsWith("thermal_zone"));
+        if (zones == null) return 0;
+        int hottest = 0;
+        for (File zone : zones) {
+            File temp = new File(zone, "temp");
+            if (!temp.isFile()) continue;
+            try (BufferedReader reader = new BufferedReader(new FileReader(temp))) {
+                String line = reader.readLine();
+                if (line == null) continue;
+                int milli = Integer.parseInt(line.trim());
+                hottest = Math.max(hottest, milli >= 1000 ? milli / 1000 : milli);
+            } catch (Exception ignored) {
+            }
+        }
+        return hottest;
+    }
+
+    private View choiceGroup(String label, String[] values, String selected, java.util.function.Consumer<String> onChoose) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(8), 0, dp(8));
+        TextView title = new TextView(this);
+        title.setText(label);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        box.addView(title);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (String value : values) {
+            Button b = new Button(this);
+            b.setText("0".equals(value) ? "Tanpa batas"
+                    : ("30".equals(value) || "60".equals(value) || "120".equals(value)) ? value + " FPS"
+                    : value + "°C");
+            b.setAllCaps(false);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            b.setLayoutParams(new LinearLayout.LayoutParams(0, dp(44), 1f));
+            boolean active = value.equals(selected);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(active ? 0xFFE93A87 : 0xFF263044);
+            bg.setCornerRadius(dp(12));
+            b.setBackground(bg);
+            b.setTextColor(active ? Color.WHITE : 0xFFB9C0D0);
+            b.setOnClickListener(v -> onChoose.accept(value));
+            row.addView(b);
+        }
+        box.addView(row);
+        return box;
     }
 
     private View toggle(String label, boolean value, OnToggle onToggle) {

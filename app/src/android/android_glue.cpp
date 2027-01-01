@@ -67,6 +67,11 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_pes18_androidevolved_NativeBridge
   return rex::cvar::SetFlagByName(Text(env, name), Text(env, value)) ? JNI_TRUE : JNI_FALSE;
 }
 
+void BlurSetFrameCapLive(int fps);
+extern "C" JNIEXPORT void JNICALL Java_com_pes18_androidevolved_NativeBridge_setFrameCap(JNIEnv *, jclass, jint fps) {
+  BlurSetFrameCapLive(fps);
+}
+
 // En segundo plano el juego se detiene (WaitForAndroidWindow, present.cpp).
 extern "C" JNIEXPORT void JNICALL Java_com_pes18_androidevolved_NativeBridge_setPaused(JNIEnv *, jclass, jboolean paused) {
   renut::gpu::g_android_paused.store(paused == JNI_TRUE, std::memory_order_release);

@@ -5,6 +5,7 @@ final class NativeBridge {
     private NativeBridge() {}
     static native void setTouchState(int buttons, int leftX, int leftY, int rightX, int rightY, int leftTrigger, int rightTrigger);
     static native boolean setOption(String name, String value);
+    static native void setFrameCap(int fps);
     static native void setPaused(boolean paused);
     /** La velocidad del juego, de 0 a 100: fotogramas simulados frente a los que pide (60, o 30 en las repeticiones). */
     static native float speed();
