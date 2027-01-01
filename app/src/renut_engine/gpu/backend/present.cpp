@@ -80,6 +80,16 @@ REXCVAR_DEFINE_INT32(ssasr_brightness, 0, "SSASR",
                      "look. An exponent of 1 - 0.1 x this on the game's gamma ramp (banjo_renut_game_gamma), so black "
                      "and white stay and it costs nothing a pixel. Applied at once (the game menu's Brightness row)")
     .range(-5, 3);
+// Live picture color grading ("Warna gambar"): packed into UtilityPush.param0 only when non-default.
+REXCVAR_DEFINE_INT32(pes18_brightness, 0, "PES18/Color",
+                     "Display: additive brightness adjustment at scan-out, -50 (darker) to +50 (brighter); 0 = default")
+    .range(-50, 50);
+REXCVAR_DEFINE_INT32(pes18_contrast, 100, "PES18/Color",
+                     "Display: contrast percentage at scan-out, 50 to 200; 100 = default")
+    .range(50, 200);
+REXCVAR_DEFINE_INT32(pes18_saturation, 100, "PES18/Color",
+                     "Display: saturation percentage at scan-out, 0 (grayscale) to 200 (vivid); 100 = default")
+    .range(0, 200);
 
 REXCVAR_DEFINE_BOOL(renut_vsync, true, "Nuts&Bolts/Graphics",
                     "Show each frame at the display's refresh: no tearing, and the game runs at "
@@ -534,13 +544,24 @@ ScanOutPlan PlanScanOut(VideoState &s, const PresentImage &image, uint32_t out_w
       logged = true;
     }
   }
+  // Pack live color grading ("Warna gambar") into param0 bits when any slider differs from default.
+  // Tag 0xAA800000u (sign=1, exp=0x55) is always a finite normal IEEE-754 float, never NaN/Inf/subnormal.
+  const int color_b = std::clamp(int(REXCVAR_GET(pes18_brightness)), -50, 50);
+  const int color_c = std::clamp(int(REXCVAR_GET(pes18_contrast)), 50, 200);
+  const int color_s = std::clamp(int(REXCVAR_GET(pes18_saturation)), 0, 200);
+  const bool color_grade_active = image.gamma <= 0.0f && (color_b != 0 || color_c != 100 || color_s != 100);
+  if (color_grade_active) {
+    const uint32_t packed = 0xAA800000u | (uint32_t(color_b + 50) << 16) |
+                            (uint32_t(color_c - 50) << 8) | uint32_t(color_s);
+    push.param0 = std::bit_cast<float>(packed);
+  }
   // vivapinata-nx (2026-11-12, vivapinata_present_lut): the ramp texture's lookups (param1 its slot, not 0 or the identity's
   // 1) of an 8-bit frame loaded at one to one with no pow: the table made from the same ramp version instead.
   plan.pipeline = s.present_pipeline.get();
   const uint32_t ramp_bits = std::bit_cast<uint32_t>(push.param1);
-  if (s.present_lut_pipeline && PresentLutOn() && !g_scanout_force_plain && image.unorm8 && push.sampler_index == UINT32_MAX &&
-      push.param0 == 1.0f && ramp_bits > 1u && ramp_bits == g_gamma.slot && g_gamma.lut_version != 0 &&
-      g_gamma.lut_version == g_gamma.uploaded && g_gamma.lut_slot != kInvalidDescriptor) {
+  if (s.present_lut_pipeline && PresentLutOn() && !g_scanout_force_plain && !color_grade_active && image.unorm8 &&
+      push.sampler_index == UINT32_MAX && push.param0 == 1.0f && ramp_bits > 1u && ramp_bits == g_gamma.slot &&
+      g_gamma.lut_version != 0 && g_gamma.lut_version == g_gamma.uploaded && g_gamma.lut_slot != kInvalidDescriptor) {
     plan.pipeline = s.present_lut_pipeline.get();
     push.param1 = std::bit_cast<float>(g_gamma.lut_slot);
     plan.lut = true;

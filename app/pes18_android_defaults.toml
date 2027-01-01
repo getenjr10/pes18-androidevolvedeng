@@ -18,9 +18,11 @@ msaa_level = 1
 banjo_hot_guard_calls = 0
 banjo_hot_guard_period = 0
 
-pes18_menu_frames_ahead0 = true
-# Club/team selection is menu-heavy: keep all frames ahead at zero to avoid stale overlap and slowdowns.
-rr6_frames_ahead = 0
+pes18_menu_frames_ahead0 = false
+# Keep 1 frame ahead so Exhibition club select and matches stay pipelined (sasrt_renut_kick_stream_copies = true keeps dynamic vertices safe).
+rr6_frames_ahead = 1
+# Rely on targeted pes18_resolve_kick_wait instead of a blind post-writeback cooldown locking kicks to Drain().
+pes18_writeback_wait_ms = 0
 # Tim dan klub yang memakai kit/crest komposit harus tetap sinkron saat masuk menu maupun saat pertandingan.
 pes18_writeback_composed_rate = true
 pes18_resolve_kick_wait = true
@@ -42,8 +44,8 @@ renut_limiter_spin_hint = false
 # El partido avanza un sesentavo de segundo por fotograma: con la GPU por debajo de 60 iria a camara lenta. Se simulan
 # todos y se dibujan los que la GPU pueda; como mucho, tres seguidos sin dibujar.
 pes18_frame_skip = 3
-# Give slow mobile drivers up to 100 ms/frame to finish pending 3D scene pipelines instead of leaving the pitch blank at 33 ms.
-pes18_pipeline_wait_ms = 100
+# Balanced 50 ms/frame budget for pending 3D scene pipelines (overrideable from launcher).
+pes18_pipeline_wait_ms = 50
 input_xbox_layout = true
 renut_lsfg_mode = 0
 # Con un fotograma de adelanto, los vertices que cambian en cada fotograma se copian al encolar (sin ellas, mallas rotas).

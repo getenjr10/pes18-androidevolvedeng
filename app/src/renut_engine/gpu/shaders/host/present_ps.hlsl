@@ -49,7 +49,9 @@ float4 main(PSInput input) : SV_Target0
     // param0 = output gamma exponent. kameo-nx (2026-11-03): exactly 1 skips the pow: an 8-bit value goes through it within
     // far less than half a level, and the ramp's index and the output are 8-bit. Negative: its size, with the pow.
     color.rgb = saturate(color.rgb);
-    if (g_Push.param0 != 1.0)
+    const uint param0_bits = asuint(g_Push.param0);
+    const bool has_grade = (param0_bits & 0xFF800000u) == 0xAA800000u;
+    if (!has_grade && g_Push.param0 != 1.0)
         color.rgb = pow(color.rgb, abs(g_Push.param0));
     // banjo-nx (2026-10-20, banjo_renut_game_gamma): param1's bits = the bindless slot of the gamma ramp the game loaded
     // (256 x 1, its red, green and blue entries over 1023; 0 = none), looked up by the 8-bit value as the 360's display
@@ -69,6 +71,15 @@ float4 main(PSInput input) : SV_Target0
         color.r = g_Textures[NonUniformResourceIndex(ramp)].Load(int3(v.r, 0, 0)).r;
         color.g = g_Textures[NonUniformResourceIndex(ramp)].Load(int3(v.g, 0, 0)).g;
         color.b = g_Textures[NonUniformResourceIndex(ramp)].Load(int3(v.b, 0, 0)).b;
+    }
+    if (has_grade)
+    {
+        const float br = (float((param0_bits >> 16) & 0x7Fu) - 50.0) / 100.0;
+        const float ct = float(((param0_bits >> 8) & 0xFFu) + 50u) / 100.0;
+        const float sat = float(param0_bits & 0xFFu) / 100.0;
+        color.rgb = saturate((color.rgb - 0.5) * ct + 0.5 + br);
+        const float luma = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+        color.rgb = saturate(lerp(float3(luma, luma, luma), color.rgb, sat));
     }
     return float4(color.rgb, 1.0);
 }

@@ -180,6 +180,14 @@ export interface TranslationStrings {
   homeConfigTitle: string;
   homeMissingStatus: string;
   homeReadyStatus: string;
+  // Color grading ("Warna gambar")
+  colorPanelTitle: string;
+  colorDefaultBtn: string;
+  colorDoneBtn: string;
+  colorBrightness: string;
+  colorContrast: string;
+  colorSaturation: string;
+  colorOpenBtn: string;
 }
 
 const ES: TranslationStrings = {
@@ -420,6 +428,13 @@ const ES: TranslationStrings = {
   homeConfigTitle: 'Perfil activo',
   homeMissingStatus: 'Archivos no encontrados',
   homeReadyStatus: 'Listo para jugar',
+  colorPanelTitle: 'Color de imagen',
+  colorDefaultBtn: 'DEFECTO',
+  colorDoneBtn: 'LISTO',
+  colorBrightness: 'Brillo',
+  colorContrast: 'Contraste',
+  colorSaturation: 'Saturación',
+  colorOpenBtn: 'Color',
 };
 
 const EN: TranslationStrings = {
@@ -660,6 +675,13 @@ const EN: TranslationStrings = {
   homeConfigTitle: 'Active profile',
   homeMissingStatus: 'Game files not found',
   homeReadyStatus: 'Ready to play',
+  colorPanelTitle: 'Picture color',
+  colorDefaultBtn: 'DEFAULT',
+  colorDoneBtn: 'DONE',
+  colorBrightness: 'Brightness',
+  colorContrast: 'Contrast',
+  colorSaturation: 'Saturation',
+  colorOpenBtn: 'Color',
 };
 
 const ID: TranslationStrings = {
@@ -902,6 +924,13 @@ const ID: TranslationStrings = {
   homeConfigTitle: 'Profil aktif',
   homeMissingStatus: 'File game tidak ditemukan',
   homeReadyStatus: 'Siap dimainkan',
+  colorPanelTitle: 'Warna gambar',
+  colorDefaultBtn: 'BAWAAN',
+  colorDoneBtn: 'SELESAI',
+  colorBrightness: 'Kecerahan',
+  colorContrast: 'Kontras',
+  colorSaturation: 'Saturasi',
+  colorOpenBtn: 'Warna gambar',
 };
 
 export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN, id: ID };

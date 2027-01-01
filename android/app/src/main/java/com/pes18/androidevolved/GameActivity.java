@@ -4,7 +4,11 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.hardware.input.InputManager;
 import android.os.*;
 import android.system.ErrnoException;
@@ -22,7 +26,10 @@ import org.libsdl.app.SDLActivity;
 /** El juego: libmain.so dentro de la Activity de SDL, con los botones tactiles y el contador de FPS encima. */
 public final class GameActivity extends SDLActivity implements TouchControlsView.Host, InputManager.InputDeviceListener {
     private static final String TAG = "PES18";
-    private TouchControlsView controls; private LinearLayout toolbar; private TextView fps; private InputManager inputManager;
+    private TouchControlsView controls; private LinearLayout toolbar; private LinearLayout colorPanel; private TextView fps; private InputManager inputManager;
+    private SeekBar brightnessBar, contrastBar, saturationBar;
+    private TextView brightnessVal, contrastVal, saturationVal;
+    private boolean updatingColorBars = false;
     private final Handler main = new Handler(Looper.getMainLooper());
     private long drawnAt, drawnBefore;
     private int thermalAppliedFps = -1;
@@ -62,6 +69,11 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         content.addView(controls, new FrameLayout.LayoutParams(-1, -1));
         toolbar = buildToolbar(); toolbar.setVisibility(View.GONE);
         content.addView(toolbar, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        colorPanel = buildColorPanel(); colorPanel.setVisibility(View.GONE);
+        int panelW = Math.min(dp(380), Math.round(getResources().getDisplayMetrics().widthPixels * 0.56f));
+        FrameLayout.LayoutParams colorLp = new FrameLayout.LayoutParams(panelW, -2, Gravity.TOP | Gravity.END);
+        colorLp.topMargin = dp(8); colorLp.rightMargin = dp(10);
+        content.addView(colorPanel, colorLp);
         fps = new TextView(this); fps.setTextColor(0xFF7CFC8A); fps.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13); fps.setShadowLayer(4f, 0f, 1f, Color.BLACK);
         fps.setPadding(dp(6), dp(2), dp(6), dp(2));
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START); at.leftMargin = dp(36);
@@ -250,12 +262,256 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         row.addView(toolButton("Ukuran +", v -> controls.resizeSelected(1.12f)));
         row.addView(toolButton("Tampil / mati", v -> controls.toggleSelectedVisible()));
         row.addView(toolButton("Pengaturan", v -> showSettings()));
+        Button colorBtn = toolButton("Warna gambar", v -> openColorPanel());
+        ((GradientDrawable) colorBtn.getBackground()).setColor(0xFFEC008C);
+        colorBtn.setTextColor(Color.WHITE);
+        row.addView(colorBtn);
         row.addView(toolButton("Reset", v -> confirmReset()));
         Button done = toolButton("Selesai", v -> controls.setEditing(false));
         ((GradientDrawable) done.getBackground()).setColor(0xFF2ECC71);
         done.setTextColor(0xFF0B1F12);
         row.addView(done);
         bar.addView(row);
+        return bar;
+    }
+
+    private void openColorPanel() {
+        if (controls != null && controls.isEditing()) controls.setEditing(false);
+        syncColorPanelFromPrefs();
+        colorPanel.setVisibility(View.VISIBLE);
+        colorPanel.bringToFront();
+    }
+
+    private void closeColorPanel() {
+        saveColorValues();
+        colorPanel.setVisibility(View.GONE);
+    }
+
+    private void syncColorPanelFromPrefs() {
+        int b = GameOptions.getInt(this, GameOptions.COLOR_BRIGHTNESS, GameOptions.DEF_BRIGHTNESS, -50, 50);
+        int c = GameOptions.getInt(this, GameOptions.COLOR_CONTRAST, GameOptions.DEF_CONTRAST, 50, 200);
+        int s = GameOptions.getInt(this, GameOptions.COLOR_SATURATION, GameOptions.DEF_SATURATION, 0, 200);
+        updatingColorBars = true;
+        brightnessBar.setProgress(b + 50);
+        contrastBar.setProgress(c - 50);
+        saturationBar.setProgress(s);
+        brightnessVal.setText(formatBrightness(b));
+        contrastVal.setText(c + "%");
+        saturationVal.setText(s + "%");
+        updatingColorBars = false;
+    }
+
+    private void applyColorOption(String cvar, int value) {
+        try { NativeBridge.setOption(cvar, String.valueOf(value)); }
+        catch (UnsatisfiedLinkError ignored) { }
+    }
+
+    private void saveColorValues() {
+        if (brightnessBar == null || contrastBar == null || saturationBar == null) return;
+        GameOptions.commitInt(this, GameOptions.COLOR_BRIGHTNESS, brightnessBar.getProgress() - 50);
+        GameOptions.commitInt(this, GameOptions.COLOR_CONTRAST, contrastBar.getProgress() + 50);
+        GameOptions.commitInt(this, GameOptions.COLOR_SATURATION, saturationBar.getProgress());
+    }
+
+    private String formatBrightness(int v) {
+        return v > 0 ? "+" + v : String.valueOf(v);
+    }
+
+    private LinearLayout buildColorPanel() {
+        final int magenta = 0xFFEC008C;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(14), dp(18), dp(16));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xE818161C);
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(2), magenta);
+        card.setBackground(bg);
+        card.setElevation(dp(8));
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        // Header: Warna gambar  [BAWAAN] [SELESAI]
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
+        headerLp.bottomMargin = dp(12);
+        header.setLayoutParams(headerLp);
+
+        TextView title = new TextView(this);
+        title.setText("Warna gambar");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(title);
+
+        Button resetBtn = pillButton("BAWAAN", 0xFF3A3940, Color.WHITE, v -> {
+            updatingColorBars = true;
+            brightnessBar.setProgress(GameOptions.DEF_BRIGHTNESS + 50);
+            contrastBar.setProgress(GameOptions.DEF_CONTRAST - 50);
+            saturationBar.setProgress(GameOptions.DEF_SATURATION);
+            brightnessVal.setText(formatBrightness(GameOptions.DEF_BRIGHTNESS));
+            contrastVal.setText(GameOptions.DEF_CONTRAST + "%");
+            saturationVal.setText(GameOptions.DEF_SATURATION + "%");
+            updatingColorBars = false;
+            applyColorOption("pes18_brightness", GameOptions.DEF_BRIGHTNESS);
+            applyColorOption("pes18_contrast", GameOptions.DEF_CONTRAST);
+            applyColorOption("pes18_saturation", GameOptions.DEF_SATURATION);
+            saveColorValues();
+        });
+        LinearLayout.LayoutParams resetLp = new LinearLayout.LayoutParams(-2, dp(34));
+        resetLp.rightMargin = dp(8);
+        resetBtn.setLayoutParams(resetLp);
+        header.addView(resetBtn);
+
+        Button doneBtn = pillButton("SELESAI", magenta, Color.WHITE, v -> closeColorPanel());
+        doneBtn.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(34)));
+        header.addView(doneBtn);
+        card.addView(header);
+
+        // Kecerahan (-50..+50)
+        int initB = GameOptions.getInt(this, GameOptions.COLOR_BRIGHTNESS, GameOptions.DEF_BRIGHTNESS, -50, 50);
+        brightnessVal = new TextView(this);
+        brightnessBar = makeMagentaSeekBar(100, initB + 50);
+        card.addView(colorSliderRow("Kecerahan", brightnessBar, brightnessVal, formatBrightness(initB)));
+        brightnessBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                int val = progress - 50;
+                brightnessVal.setText(formatBrightness(val));
+                if (!updatingColorBars) applyColorOption("pes18_brightness", val);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                GameOptions.commitInt(GameActivity.this, GameOptions.COLOR_BRIGHTNESS, s.getProgress() - 50);
+            }
+        });
+
+        // Kontras (50..200%)
+        int initC = GameOptions.getInt(this, GameOptions.COLOR_CONTRAST, GameOptions.DEF_CONTRAST, 50, 200);
+        contrastVal = new TextView(this);
+        contrastBar = makeMagentaSeekBar(150, initC - 50);
+        card.addView(colorSliderRow("Kontras", contrastBar, contrastVal, initC + "%"));
+        contrastBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                int val = progress + 50;
+                contrastVal.setText(val + "%");
+                if (!updatingColorBars) applyColorOption("pes18_contrast", val);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                GameOptions.commitInt(GameActivity.this, GameOptions.COLOR_CONTRAST, s.getProgress() + 50);
+            }
+        });
+
+        // Saturasi (0..200%)
+        int initS = GameOptions.getInt(this, GameOptions.COLOR_SATURATION, GameOptions.DEF_SATURATION, 0, 200);
+        saturationVal = new TextView(this);
+        saturationBar = makeMagentaSeekBar(200, initS);
+        LinearLayout satRow = colorSliderRow("Saturasi", saturationBar, saturationVal, initS + "%");
+        ((LinearLayout.LayoutParams) satRow.getLayoutParams()).bottomMargin = 0;
+        card.addView(satRow);
+        saturationBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                saturationVal.setText(progress + "%");
+                if (!updatingColorBars) applyColorOption("pes18_saturation", progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                GameOptions.commitInt(GameActivity.this, GameOptions.COLOR_SATURATION, s.getProgress());
+            }
+        });
+
+        return card;
+    }
+
+    private Button pillButton(String label, int bgColor, int textColor, View.OnClickListener onClick) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(textColor);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(14), 0, dp(14), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(dp(999));
+        b.setBackground(bg);
+        b.setOnClickListener(onClick);
+        return b;
+    }
+
+    private LinearLayout colorSliderRow(String label, SeekBar bar, TextView valueView, String initialText) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+        rowLp.bottomMargin = dp(10);
+        row.setLayoutParams(rowLp);
+
+        TextView name = new TextView(this);
+        name.setText(label);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(dp(84), -2);
+        name.setLayoutParams(nameLp);
+        row.addView(name);
+
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        barLp.leftMargin = dp(4);
+        barLp.rightMargin = dp(6);
+        bar.setLayoutParams(barLp);
+        row.addView(bar);
+
+        valueView.setText(initialText);
+        valueView.setTextColor(0xFFEC008C);
+        valueView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        valueView.setTypeface(Typeface.DEFAULT_BOLD);
+        valueView.setGravity(Gravity.END);
+        valueView.setLayoutParams(new LinearLayout.LayoutParams(dp(50), -2));
+        row.addView(valueView);
+        return row;
+    }
+
+    private SeekBar makeMagentaSeekBar(int max, int progress) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max);
+        bar.setProgress(progress);
+        bar.setSplitTrack(false);
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setColor(0xFF3A3540);
+        trackBg.setCornerRadius(dp(6));
+        trackBg.setSize(-1, dp(14));
+
+        GradientDrawable trackFill = new GradientDrawable();
+        trackFill.setColor(0xFFEC008C);
+        trackFill.setCornerRadius(dp(6));
+        trackFill.setSize(-1, dp(14));
+        ClipDrawable fillClip = new ClipDrawable(trackFill, Gravity.START, ClipDrawable.HORIZONTAL);
+
+        LayerDrawable layers = new LayerDrawable(new Drawable[] {trackBg, fillClip});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        layers.setLayerGravity(0, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        layers.setLayerHeight(0, dp(14));
+        layers.setLayerGravity(1, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        layers.setLayerHeight(1, dp(14));
+        bar.setProgressDrawable(layers);
+
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setColor(Color.WHITE);
+        thumb.setCornerRadius(dp(5));
+        thumb.setSize(dp(12), dp(26));
+        thumb.setStroke(dp(1), 0x33000000);
+        bar.setThumb(thumb);
+        bar.setThumbOffset(dp(6));
         return bar;
     }
 
@@ -329,6 +585,16 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
             NativeBridge.setOption("banjo_renut_game_gamma", value.equals("Original") ? "false" : "true");
             NativeBridge.setOption("ssasr_brightness", value.equals("Original") ? "0" : value.equals("Modern") ? "1" : "2");
         }));
+        final AlertDialog[] holder = new AlertDialog[1];
+        Button colorGradeBtn = pillButton("Atur warna gambar (Kecerahan / Kontras / Saturasi)", 0xFFEC008C, Color.WHITE, v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            openColorPanel();
+        });
+        LinearLayout.LayoutParams cgLp = new LinearLayout.LayoutParams(-1, dp(42));
+        cgLp.topMargin = dp(8);
+        cgLp.bottomMargin = dp(4);
+        colorGradeBtn.setLayoutParams(cgLp);
+        panel.addView(colorGradeBtn);
         panel.addView(toggle("Tampilkan tombol layar", controls.showControls, on -> { controls.showControls = on; controls.invalidate(); }));
         panel.addView(toggle("Lari di tepi stik", controls.sprintOnEdge, on -> controls.sprintOnEdge = on));
         panel.addView(toggle("Sentuh + stik bersamaan", !controls.hideWithGamepad, on -> controls.hideWithGamepad = !on));
@@ -336,7 +602,7 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         panel.addView(toggle("Getar saat tekan", controls.haptics, on -> controls.haptics = on));
         panel.addView(slider("Transparansi semua tombol", 15, 100, Math.round(controls.opacity * 100), v -> { controls.opacity = v / 100f; controls.invalidate(); }));
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Pengaturan").setView(scroll)
+        holder[0] = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Pengaturan").setView(scroll)
                 .setPositiveButton("Tutup", null).setNeutralButton("Keluar", (d, w) -> finish())
                 .setOnDismissListener(d -> controls.save()).show();
     }

@@ -9,7 +9,11 @@ final class GameOptions {
     static final String LANGUAGE = "language", RESOLUTION = "resolution", FPS = "fps", REPLAY_FPS = "replay_fps",
             MENU_AHEAD = "menu_ahead", PIPELINE_WAIT = "pipeline_wait", ASPECT = "aspect", MSAA = "msaa", FXAA = "fxaa",
             UPSCALE = "upscale", RCAS = "rcas", ANISO = "aniso", AA_SHADER = "aa_shader",
-            SHOW_FPS = "show_fps", CORES = "cores", LOG = "log";
+            SHOW_FPS = "show_fps", CORES = "cores", LOG = "log",
+            THERMAL_LIMIT = "thermal_limit", SHADOWS = "shadows", STADIUM = "stadium",
+            CAMERA = "camera", COLOR_PROFILE = "color_profile",
+            COLOR_BRIGHTNESS = "color_brightness", COLOR_CONTRAST = "color_contrast", COLOR_SATURATION = "color_saturation";
+    static final int DEF_BRIGHTNESS = 0, DEF_CONTRAST = 100, DEF_SATURATION = 100;
 
     static final class Option {
         final String key, title, def; final String[] values, labels;
@@ -52,9 +56,27 @@ final class GameOptions {
             for (String x : o.values) if (x.equals(v)) return v;
             return o.def;
         }
+        String extraDef = defaultExtra(key);
+        if (extraDef != null) return prefs(c).getString(key, extraDef);
         return "";
     }
+    private static String defaultExtra(String key) {
+        switch (key) {
+            case THERMAL_LIMIT: return "0";
+            case SHADOWS:
+            case STADIUM: return "full";
+            case CAMERA:
+            case COLOR_PROFILE: return "Original";
+            default: return null;
+        }
+    }
     static void set(Context c, String key, String value) { prefs(c).edit().putString(key, value).commit(); }
+    static int getInt(Context c, String key, int def, int min, int max) {
+        int v = prefs(c).getInt(key, def);
+        return Math.max(min, Math.min(max, v));
+    }
+    static void setInt(Context c, String key, int value) { prefs(c).edit().putInt(key, value).apply(); }
+    static void commitInt(Context c, String key, int value) { prefs(c).edit().putInt(key, value).commit(); }
 
     static String resolution(Context c) {
         String r = get(c, RESOLUTION);
@@ -78,7 +100,10 @@ final class GameOptions {
         args.add("--pes18_cinematic_fps=" + (replayFps.equals("60") ? "60" : "30"));
         args.add("--pes18_cinematic_hold_ms=" + (replayFps.equals("60") ? "250" : replayFps.equals("auto") ? "500" : "1000"));
         args.add("--renut_limiter_spin_hint=false");
-        args.add("--pes18_menu_frames_ahead0=" + get(c, MENU_AHEAD).equals("false"));
+        boolean menuSmooth = get(c, MENU_AHEAD).equals("true");
+        args.add("--rr6_frames_ahead=" + (menuSmooth ? "1" : "0"));
+        args.add("--pes18_menu_frames_ahead0=" + (!menuSmooth));
+        args.add("--pes18_writeback_wait_ms=" + (menuSmooth ? "0" : "250"));
         args.add("--pes18_pipeline_wait_ms=" + get(c, PIPELINE_WAIT));
         args.add("--pes18_fxaa=" + get(c, FXAA));
         args.add("--msaa_level=" + get(c, MSAA));
@@ -92,6 +117,9 @@ final class GameOptions {
         String aaShader = get(c, AA_SHADER);
         args.add("--renut_aa_handheld=" + aaShader);
         args.add("--renut_aa_docked=" + aaShader);
+        args.add("--pes18_brightness=" + getInt(c, COLOR_BRIGHTNESS, DEF_BRIGHTNESS, -50, 50));
+        args.add("--pes18_contrast=" + getInt(c, COLOR_CONTRAST, DEF_CONTRAST, 50, 200));
+        args.add("--pes18_saturation=" + getInt(c, COLOR_SATURATION, DEF_SATURATION, 0, 200));
         args.add("--pes18_present_stretch=" + get(c, ASPECT).equals("stretch"));
         args.add("--pes18_android_big_cores=" + get(c, CORES));
         String log = get(c, LOG);

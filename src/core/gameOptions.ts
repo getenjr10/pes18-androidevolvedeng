@@ -175,6 +175,48 @@ export const ALL_OPTIONS: GameOptionDef[] = [
 
 const PREFS_KEY = 'pes18_prefs';
 
+export interface ColorGrade {
+  brightness: number; // -50..+50, default 0
+  contrast: number;   // 50..200, default 100
+  saturation: number; // 0..200, default 100
+}
+
+export const DEFAULT_COLOR_GRADE: ColorGrade = {
+  brightness: 0,
+  contrast: 100,
+  saturation: 100,
+};
+
+const COLOR_BRIGHTNESS_KEY = 'color_brightness';
+const COLOR_CONTRAST_KEY = 'color_contrast';
+const COLOR_SATURATION_KEY = 'color_saturation';
+
+function clampInt(raw: string | undefined, def: number, min: number, max: number): number {
+  const n = raw !== undefined ? Number.parseInt(raw, 10) : def;
+  if (!Number.isFinite(n)) return def;
+  return Math.max(min, Math.min(max, n));
+}
+
+export function getColorGrade(prefs: PrefsMap): ColorGrade {
+  return {
+    brightness: clampInt(prefs[COLOR_BRIGHTNESS_KEY], DEFAULT_COLOR_GRADE.brightness, -50, 50),
+    contrast: clampInt(prefs[COLOR_CONTRAST_KEY], DEFAULT_COLOR_GRADE.contrast, 50, 200),
+    saturation: clampInt(prefs[COLOR_SATURATION_KEY], DEFAULT_COLOR_GRADE.saturation, 0, 200),
+  };
+}
+
+export function loadColorGrade(): ColorGrade {
+  return getColorGrade(loadPrefs());
+}
+
+export function saveColorGrade(grade: ColorGrade): void {
+  const prefs = loadPrefs();
+  prefs[COLOR_BRIGHTNESS_KEY] = String(Math.max(-50, Math.min(50, Math.round(grade.brightness))));
+  prefs[COLOR_CONTRAST_KEY] = String(Math.max(50, Math.min(200, Math.round(grade.contrast))));
+  prefs[COLOR_SATURATION_KEY] = String(Math.max(0, Math.min(200, Math.round(grade.saturation))));
+  savePrefs(prefs);
+}
+
 export type PrefsMap = Record<string, string>;
 
 export function loadPrefs(): PrefsMap {
@@ -261,7 +303,10 @@ export function buildLaunchArguments(params: {
   args.push(`--pes18_cinematic_fps=${replayFps === '60' ? '60' : '30'}`);
   args.push(`--pes18_cinematic_hold_ms=${replayFps === '60' ? '250' : replayFps === 'auto' ? '500' : '1000'}`);
   args.push(`--renut_limiter_spin_hint=false`);
-  args.push(`--pes18_menu_frames_ahead0=${getOptionValue(prefs, OPTION_KEYS.MENU_AHEAD) === 'false'}`);
+  const menuSmooth = getOptionValue(prefs, OPTION_KEYS.MENU_AHEAD) === 'true';
+  args.push(`--rr6_frames_ahead=${menuSmooth ? '1' : '0'}`);
+  args.push(`--pes18_menu_frames_ahead0=${!menuSmooth}`);
+  args.push(`--pes18_writeback_wait_ms=${menuSmooth ? '0' : '250'}`);
   args.push(`--pes18_pipeline_wait_ms=${getOptionValue(prefs, OPTION_KEYS.PIPELINE_WAIT)}`);
   args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
   args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
@@ -275,6 +320,10 @@ export function buildLaunchArguments(params: {
   const aaShader = getOptionValue(prefs, OPTION_KEYS.AA_SHADER);
   args.push(`--renut_aa_handheld=${aaShader}`);
   args.push(`--renut_aa_docked=${aaShader}`);
+  const grade = getColorGrade(prefs);
+  args.push(`--pes18_brightness=${grade.brightness}`);
+  args.push(`--pes18_contrast=${grade.contrast}`);
+  args.push(`--pes18_saturation=${grade.saturation}`);
   args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);
   args.push(`--pes18_android_big_cores=${getOptionValue(prefs, OPTION_KEYS.CORES)}`);
   args.push(`--log_level=${getOptionValue(prefs, OPTION_KEYS.LOG)}`);

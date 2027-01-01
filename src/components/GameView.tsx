@@ -9,6 +9,12 @@ import {
 import { TouchControlsCanvas, type TouchControlsHandle } from './TouchControlsCanvas';
 import { Modal } from './Modal';
 import { getStrings, type UiLang } from '../core/i18n';
+import {
+  DEFAULT_COLOR_GRADE,
+  loadColorGrade,
+  saveColorGrade,
+  type ColorGrade,
+} from '../core/gameOptions';
 
 interface GameViewProps {
   launchArgs: string[];
@@ -59,6 +65,8 @@ export function GameView({
   const [editing, setEditing] = useState(initialEditing);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [colorPanelOpen, setColorPanelOpen] = useState(false);
+  const [colorGrade, setColorGrade] = useState<ColorGrade>(() => loadColorGrade());
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [touchSettings, setTouchSettings] = useState<TouchSettings>(() => loadTouchSettings());
   const [stretch, setStretch] = useState(initialStretch);
@@ -109,6 +117,20 @@ export function GameView({
     });
   };
 
+  const updateColorGrade = <K extends keyof ColorGrade>(key: K, value: ColorGrade[K]) => {
+    setColorGrade((prev) => {
+      const next = { ...prev, [key]: value };
+      saveColorGrade(next);
+      return next;
+    });
+  };
+
+  const resetColorGrade = () => {
+    setColorGrade(DEFAULT_COLOR_GRADE);
+    saveColorGrade(DEFAULT_COLOR_GRADE);
+  };
+
+  const cssFilter = `brightness(${Math.max(0.2, 1 + colorGrade.brightness / 100)}) contrast(${colorGrade.contrast / 100}) saturate(${colorGrade.saturation / 100})`;
   const pressedNames = BUTTON_LABELS.filter(([mask]) => (padState.buttons & mask) !== 0).map(([, name]) => name);
   if (padState.lt > 0) pressedNames.push('LT');
   if (padState.rt > 0) pressedNames.push('RT');
@@ -118,6 +140,7 @@ export function GameView({
       {/* Render surface (16:9 fit or stretch) */}
       <div className="absolute inset-0 flex items-center justify-center bg-black">
         <div
+          style={{ filter: cssFilter }}
           className={`relative flex flex-col items-center justify-center overflow-hidden bg-[#0b0d13] ${
             stretch ? 'h-full w-full' : 'aspect-video max-h-full max-w-full w-full border border-white/10'
           }`}
@@ -125,7 +148,7 @@ export function GameView({
           <img
             src="/assets/background.jpg"
             alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-20"
+            className="absolute inset-0 h-full w-full object-cover opacity-35"
             draggable={false}
           />
           <div className="relative z-10 max-w-xl px-6 text-center pointer-events-none">
@@ -285,6 +308,18 @@ export function GameView({
               >
                 {t.settings}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  padRef.current?.save();
+                  setEditing(false);
+                  setSelectedLabel(null);
+                  setColorPanelOpen(true);
+                }}
+                className="rounded-lg bg-[#EC008C] px-2.5 py-1 text-[12px] font-semibold text-white hover:brightness-110 cursor-pointer"
+              >
+                {t.colorOpenBtn}
+              </button>
             </div>
           </div>
 
@@ -316,15 +351,75 @@ export function GameView({
         </>
       )}
 
-      {/* Subtle top-right exit button when not editing */}
-      {!editing && (
-        <button
-          type="button"
-          onClick={onExit}
-          className="absolute right-3 top-2 z-30 rounded-lg border border-white/25 bg-black/55 px-3 py-1 text-[12px] font-medium text-white/90 hover:bg-black/75"
-        >
-          {t.backToLauncher}
-        </button>
+      {/* Subtle top-right buttons when not editing */}
+      {!editing && !colorPanelOpen && (
+        <div className="absolute right-3 top-2 z-30 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setColorPanelOpen(true)}
+            className="rounded-lg border border-[#EC008C]/80 bg-[#18161C]/85 px-3 py-1 text-[12px] font-semibold text-white hover:bg-[#EC008C] transition-colors cursor-pointer"
+          >
+            {t.colorOpenBtn}
+          </button>
+          <button
+            type="button"
+            onClick={onExit}
+            className="rounded-lg border border-white/25 bg-black/55 px-3 py-1 text-[12px] font-medium text-white/90 hover:bg-black/75 cursor-pointer"
+          >
+            {t.backToLauncher}
+          </button>
+        </div>
+      )}
+
+      {/* Floating "Warna gambar" color grading panel */}
+      {colorPanelOpen && (
+        <div className="absolute right-3 top-3 z-40 w-[min(92vw,390px)] rounded-[18px] border-2 border-[#EC008C] bg-[#18161C]/92 px-5 py-4 shadow-2xl backdrop-blur-md">
+          <div className="mb-3.5 flex items-center gap-2">
+            <h3 className="mr-auto text-[18px] font-bold tracking-tight text-white">
+              {t.colorPanelTitle}
+            </h3>
+            <button
+              type="button"
+              onClick={resetColorGrade}
+              className="rounded-full bg-[#3A3940] px-3.5 py-1.5 text-[12px] font-bold tracking-wide text-white hover:bg-[#4A4852] cursor-pointer"
+            >
+              {t.colorDefaultBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setColorPanelOpen(false)}
+              className="rounded-full bg-[#EC008C] px-4 py-1.5 text-[12px] font-bold tracking-wide text-white hover:brightness-110 cursor-pointer"
+            >
+              {t.colorDoneBtn}
+            </button>
+          </div>
+          <div className="space-y-3">
+            <ColorSliderRow
+              label={t.colorBrightness}
+              value={colorGrade.brightness}
+              min={-50}
+              max={50}
+              display={colorGrade.brightness > 0 ? `+${colorGrade.brightness}` : `${colorGrade.brightness}`}
+              onChange={(v) => updateColorGrade('brightness', v)}
+            />
+            <ColorSliderRow
+              label={t.colorContrast}
+              value={colorGrade.contrast}
+              min={50}
+              max={200}
+              display={`${colorGrade.contrast}%`}
+              onChange={(v) => updateColorGrade('contrast', v)}
+            />
+            <ColorSliderRow
+              label={t.colorSaturation}
+              value={colorGrade.saturation}
+              min={0}
+              max={200}
+              display={`${colorGrade.saturation}%`}
+              onChange={(v) => updateColorGrade('saturation', v)}
+            />
+          </div>
+        </div>
       )}
 
       {/* Reset confirmation modal */}
@@ -462,6 +557,17 @@ export function GameView({
                 className="h-4 w-4 accent-[#EC008C]"
               />
             </label>
+            <button
+              type="button"
+              onClick={() => {
+                padRef.current?.save();
+                setSettingsOpen(false);
+                setColorPanelOpen(true);
+              }}
+              className="w-full rounded-xl bg-[#EC008C] px-4 py-2 text-sm font-bold text-white hover:brightness-110 cursor-pointer"
+            >
+              {t.colorPanelTitle} ({t.colorBrightness} / {t.colorContrast} / {t.colorSaturation})
+            </button>
             <div className="pt-1">
               <div className="mb-1 flex items-center justify-between text-sm">
                 <span>{t.allButtonsOpacity}</span>
@@ -487,6 +593,45 @@ export function GameView({
           </div>
         </Modal>
       )}
+    </div>
+  );
+}
+
+interface ColorSliderRowProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  display: string;
+  onChange: (value: number) => void;
+}
+
+function ColorSliderRow({ label, value, min, max, display, onChange }: ColorSliderRowProps) {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-[82px] shrink-0 text-[15px] font-medium text-white">{label}</span>
+      <div className="relative flex h-7 flex-1 items-center">
+        <div className="h-3.5 w-full overflow-hidden rounded-[6px] bg-[#3A3540]">
+          <div className="h-full bg-[#EC008C]" style={{ width: `${pct}%` }} />
+        </div>
+        <div
+          className="pointer-events-none absolute top-1/2 h-[26px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-[5px] bg-white shadow-md ring-1 ring-black/20"
+          style={{ left: `${pct}%` }}
+        />
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          aria-label={label}
+        />
+      </div>
+      <span className="w-[48px] shrink-0 text-right text-[15px] font-bold text-[#EC008C] tabular-nums">
+        {display}
+      </span>
     </div>
   );
 }
