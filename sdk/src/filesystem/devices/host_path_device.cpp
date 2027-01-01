@@ -168,12 +168,21 @@ size_t HostPathDevice::LayerArchives(const std::filesystem::path& folder) {
     return 0;
   auto* root = static_cast<HostPathEntry*>(root_entry_.get());
   size_t count = 0;
-  for (const auto& info : rex::filesystem::ListFiles(folder)) {
-    const std::string name = rex::path_to_utf8(info.name);
-    if (info.type != FileInfo::Type::kFile || name.size() < 5 || name[0] == '.' ||
+  for (std::filesystem::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+    if (ec) break;
+    if (!it->is_regular_file(ec) || ec) {
+      ec.clear();
+      continue;
+    }
+    const std::filesystem::path full_path = it->path();
+    const std::string name = rex::path_to_utf8(full_path.filename());
+    if (name.size() < 5 || name[0] == '.' ||
         !rex::string::utf8_equal_case(std::string_view(name).substr(name.size() - 4), ".cpk"))
       continue;
-    auto entry = std::unique_ptr<Entry>(HostPathEntry::Create(this, root, folder / info.name, info));
+    FileInfo info;
+    if (!rex::filesystem::GetInfo(full_path, &info) || info.type != FileInfo::Type::kFile)
+      continue;
+    auto entry = std::unique_ptr<Entry>(HostPathEntry::Create(this, root, full_path, info));
     if (!entry)
       continue;
     std::erase_if(root->children_,

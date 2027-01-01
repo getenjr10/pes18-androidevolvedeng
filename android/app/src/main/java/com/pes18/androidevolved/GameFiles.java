@@ -84,19 +84,33 @@ final class GameFiles {
         List<Mod> out = new ArrayList<>();
         File[] dirs = modsFolder(c).listFiles(File::isDirectory);
         if (dirs != null) for (File d : dirs) {
-            File[] cpk = d.listFiles((dir, n) -> n.toLowerCase(Locale.ROOT).endsWith(".cpk"));
-            if (cpk == null || cpk.length == 0) continue;
-            long bytes = 0; for (File f : cpk) bytes += f.length();
-            out.add(new Mod(d.getName(), cpk.length, bytes));
+            int count = 0;
+            long bytes = 0;
+            for (File f : cpks(d)) { count++; bytes += f.length(); }
+            if (count == 0) continue;
+            out.add(new Mod(d.getName(), count, bytes));
         }
         out.sort(Comparator.comparing(m -> m.name));
+        return out;
+    }
+    private static List<File> cpks(File folder) {
+        List<File> out = new ArrayList<>();
+        File[] files = folder.listFiles();
+        if (files == null) return out;
+        for (File f : files) {
+            if (f.isDirectory()) out.addAll(cpks(f));
+            else if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".cpk")) out.add(f);
+        }
         return out;
     }
     /** Si el juego vera ese archivo: en un mod encendido, suelto en la carpeta de mods o entre los datos. */
     static boolean hasArchive(Context c, String file) {
         File root = modsFolder(c), data = dataRoot(c); Set<String> off = modsOff(c);
         if (new File(root, file).isFile() || data != null && new File(data, file).isFile()) return true;
-        for (Mod m : mods(c)) if (!off.contains(m.name) && new File(new File(root, m.name), file).isFile()) return true;
+        for (Mod m : mods(c)) if (!off.contains(m.name)) {
+            for (File cpk : cpks(new File(root, m.name)))
+                if (cpk.getName().equalsIgnoreCase(file)) return true;
+        }
         return false;
     }
     static Set<String> modsOff(Context c) { return new HashSet<>(GameOptions.prefs(c).getStringSet("mods_off", Collections.emptySet())); }
