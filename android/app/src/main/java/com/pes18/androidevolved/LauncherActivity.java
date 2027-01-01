@@ -176,6 +176,10 @@ public final class LauncherActivity extends Activity {
             case GameOptions.ASPECT: return tr("Imagen", "Aspect ratio", "Rasio layar");
             case GameOptions.MSAA: return tr("Suavizado extra", "Extra anti-aliasing", "Anti-aliasing ekstra");
             case GameOptions.FXAA: return tr("Suavizado del juego", "In-game anti-aliasing", "FXAA bawaan");
+            case GameOptions.UPSCALE: return tr("Shader de escalado", "Upscaling shader", "Shader upscaling");
+            case GameOptions.RCAS: return tr("Nitidez extra (RCAS)", "Extra sharpening (RCAS)", "Penajaman ekstra (RCAS)");
+            case GameOptions.ANISO: return tr("Filtro de césped (anisotrópico)", "Grass filtering (anisotropic)", "Filter rumput (anisotropik)");
+            case GameOptions.AA_SHADER: return tr("Anti-aliasing de shader", "Shader anti-aliasing", "Anti-aliasing shader");
             case GameOptions.CORES: return tr("Núcleos rápidos", "Performance cores", "Inti performa");
             case GameOptions.SHOW_FPS: return tr("Contador de FPS", "FPS counter", "Penghitung FPS");
             case GameOptions.LOG: return tr("Registro", "Logging", "Logging");
@@ -214,6 +218,18 @@ public final class LauncherActivity extends Activity {
             case GameOptions.FXAA:
                 return id ? new String[] {"FXAA seperti konsol", "Mati · lebih cepat"}
                           : new String[] {"FXAA, like console", "Off · faster"};
+            case GameOptions.UPSCALE:
+                return id ? new String[] {"Bilinear · paling ringan", "Bicubic · tajam", "FSR 1 Lite · ringan", "FSR 1 Full · EASU + RCAS", "MAKO Scaler · tajam"}
+                          : new String[] {"Bilinear · fastest", "Bicubic · sharp", "FSR 1 Lite · light", "FSR 1 Full · EASU + RCAS", "MAKO Scaler · sharp"};
+            case GameOptions.RCAS:
+                return id ? new String[] {"Mati", "Halus (1.0)", "Sedang (0.5)", "Tajam (0.0)"}
+                          : new String[] {"Off", "Soft (1.0)", "Medium (0.5)", "Strong (0.0)"};
+            case GameOptions.ANISO:
+                return id ? new String[] {"Bawaan game", "2x · ringan", "4x · seimbang", "8x · rumput HD", "16x · maksimal (berat)"}
+                          : new String[] {"Game default", "2x · light", "4x · balanced", "8x · HD grass", "16x · max (heavy)"};
+            case GameOptions.AA_SHADER:
+                return id ? new String[] {"Mati · paling cepat", "FXAA · ringan", "SMAA · kualitas tinggi (berat)"}
+                          : new String[] {"Off · fastest", "FXAA · light", "SMAA · high quality (heavy)"};
             case GameOptions.CORES:
                 return id ? new String[] {"Hanya core cepat", "Biar Android atur"}
                           : new String[] {"Fast cores only", "Let Android decide"};
@@ -763,6 +779,10 @@ public final class LauncherActivity extends Activity {
         GameOptions.set(this, GameOptions.PIPELINE_WAIT, "50");
         GameOptions.set(this, GameOptions.MSAA, "1");
         GameOptions.set(this, GameOptions.FXAA, "false");
+        GameOptions.set(this, GameOptions.UPSCALE, "0");
+        GameOptions.set(this, GameOptions.RCAS, "off");
+        GameOptions.set(this, GameOptions.ANISO, "Game");
+        GameOptions.set(this, GameOptions.AA_SHADER, "Off");
         GameOptions.set(this, GameOptions.CORES, "true");
         GameOptions.set(this, GameOptions.LOG, "info");
         Toast.makeText(this, tr(

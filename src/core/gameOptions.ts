@@ -8,6 +8,10 @@ export const OPTION_KEYS = {
   ASPECT: 'aspect',
   MSAA: 'msaa',
   FXAA: 'fxaa',
+  UPSCALE: 'upscale',
+  RCAS: 'rcas',
+  ANISO: 'aniso',
+  AA_SHADER: 'aa_shader',
   SHOW_FPS: 'show_fps',
   CORES: 'cores',
   LOG: 'log',
@@ -105,6 +109,46 @@ export const ALL_OPTIONS: GameOptionDef[] = [
     def: 'false',
     values: ['true', 'false'],
     labels: ['FXAA, como en la consola', 'Desactivado · más rápido'],
+  },
+  {
+    key: OPTION_KEYS.UPSCALE,
+    title: 'Shader de escalado',
+    def: '0',
+    values: ['0', '1', '5', '2', '6'],
+    labels: [
+      'Bilinear · más rápido',
+      'Bicúbico · nítido',
+      'FSR 1 Lite · ligero',
+      'FSR 1 Full · EASU + RCAS',
+      'MAKO Scaler · nítido',
+    ],
+  },
+  {
+    key: OPTION_KEYS.RCAS,
+    title: 'Nitidez extra (RCAS)',
+    def: 'off',
+    values: ['off', 'soft', 'medium', 'strong'],
+    labels: ['Desactivado', 'Suave (1.0)', 'Medio (0.5)', 'Fuerte (0.0)'],
+  },
+  {
+    key: OPTION_KEYS.ANISO,
+    title: 'Filtro de césped (anisotrópico)',
+    def: 'Game',
+    values: ['Game', '2x', '4x', '8x', '16x'],
+    labels: [
+      'Del juego (original)',
+      '2x · ligero',
+      '4x · equilibrado',
+      '8x · césped HD',
+      '16x · máximo (pesado)',
+    ],
+  },
+  {
+    key: OPTION_KEYS.AA_SHADER,
+    title: 'Anti-aliasing de shader',
+    def: 'Off',
+    values: ['Off', 'FXAA', 'SMAA'],
+    labels: ['Desactivado · más rápido', 'FXAA · ligero', 'SMAA · alta calidad (pesado)'],
   },
   {
     key: OPTION_KEYS.CORES,
@@ -221,6 +265,16 @@ export function buildLaunchArguments(params: {
   args.push(`--pes18_pipeline_wait_ms=${getOptionValue(prefs, OPTION_KEYS.PIPELINE_WAIT)}`);
   args.push(`--pes18_fxaa=${getOptionValue(prefs, OPTION_KEYS.FXAA)}`);
   args.push(`--msaa_level=${getOptionValue(prefs, OPTION_KEYS.MSAA)}`);
+  args.push(`--banjo_renut_upscale_filter=${getOptionValue(prefs, OPTION_KEYS.UPSCALE)}`);
+  const rcas = getOptionValue(prefs, OPTION_KEYS.RCAS);
+  args.push(`--renut_rcas=${rcas !== 'off'}`);
+  if (rcas !== 'off') {
+    args.push(`--renut_rcas_stops=${rcas === 'strong' ? '0.0' : rcas === 'medium' ? '0.5' : '1.0'}`);
+  }
+  args.push(`--renut_anisotropic_filtering=${getOptionValue(prefs, OPTION_KEYS.ANISO)}`);
+  const aaShader = getOptionValue(prefs, OPTION_KEYS.AA_SHADER);
+  args.push(`--renut_aa_handheld=${aaShader}`);
+  args.push(`--renut_aa_docked=${aaShader}`);
   args.push(`--pes18_present_stretch=${getOptionValue(prefs, OPTION_KEYS.ASPECT) === 'stretch'}`);
   args.push(`--pes18_android_big_cores=${getOptionValue(prefs, OPTION_KEYS.CORES)}`);
   args.push(`--log_level=${getOptionValue(prefs, OPTION_KEYS.LOG)}`);

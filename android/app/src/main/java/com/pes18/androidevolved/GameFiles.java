@@ -75,41 +75,62 @@ final class GameFiles {
         return null;
     }
 
-    /** Un mod: una carpeta con archivos .cpk dentro de la de mods. */
+    /** Un mod: una carpeta con archivos .cpk dentro de la de mods, o un .cpk suelto en ella. */
     static final class Mod {
         final String name; final int files; final long bytes;
         Mod(String name, int files, long bytes) { this.name = name; this.files = files; this.bytes = bytes; }
     }
+    private static final int MAX_MOD_DEPTH = 5;
+    private static void collectCpk(File dir, int depth, long[] stats) {
+        if (dir == null || depth > MAX_MOD_DEPTH) return;
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File f : children) {
+            if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".cpk")) {
+                stats[0]++;
+                stats[1] += f.length();
+            } else if (f.isDirectory()) {
+                collectCpk(f, depth + 1, stats);
+            }
+        }
+    }
+    private static boolean containsFile(File dir, String target, int depth) {
+        if (dir == null || depth > MAX_MOD_DEPTH) return false;
+        if (new File(dir, target).isFile()) return true;
+        File[] subdirs = dir.listFiles(File::isDirectory);
+        if (subdirs != null) for (File d : subdirs) {
+            if (containsFile(d, target, depth + 1)) return true;
+        }
+        return false;
+    }
     static List<Mod> mods(Context c) {
         List<Mod> out = new ArrayList<>();
-        File[] dirs = modsFolder(c).listFiles(File::isDirectory);
-        if (dirs != null) for (File d : dirs) {
-            int count = 0;
-            long bytes = 0;
-            for (File f : cpks(d)) { count++; bytes += f.length(); }
-            if (count == 0) continue;
-            out.add(new Mod(d.getName(), count, bytes));
+        File root = modsFolder(c);
+        if (!root.isDirectory()) return out;
+        File data = dataRoot(c);
+        boolean isDataRoot = data != null && root.getAbsolutePath().equals(data.getAbsolutePath());
+        File[] entries = root.listFiles();
+        if (entries != null) for (File entry : entries) {
+            if (entry.isDirectory()) {
+                long[] stats = new long[2];
+                collectCpk(entry, 0, stats);
+                if (stats[0] > 0) out.add(new Mod(entry.getName(), (int) stats[0], stats[1]));
+            } else if (!isDataRoot && entry.isFile() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".cpk")) {
+                out.add(new Mod(entry.getName(), 1, entry.length()));
+            }
         }
-        out.sort(Comparator.comparing(m -> m.name));
-        return out;
-    }
-    private static List<File> cpks(File folder) {
-        List<File> out = new ArrayList<>();
-        File[] files = folder.listFiles();
-        if (files == null) return out;
-        for (File f : files) {
-            if (f.isDirectory()) out.addAll(cpks(f));
-            else if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".cpk")) out.add(f);
-        }
+        out.sort(Comparator.comparing(m -> m.name.toLowerCase(Locale.ROOT)));
         return out;
     }
     /** Si el juego vera ese archivo: en un mod encendido, suelto en la carpeta de mods o entre los datos. */
     static boolean hasArchive(Context c, String file) {
         File root = modsFolder(c), data = dataRoot(c); Set<String> off = modsOff(c);
-        if (new File(root, file).isFile() || data != null && new File(data, file).isFile()) return true;
-        for (Mod m : mods(c)) if (!off.contains(m.name)) {
-            for (File cpk : cpks(new File(root, m.name)))
-                if (cpk.getName().equalsIgnoreCase(file)) return true;
+        if (data != null && new File(data, file).isFile()) return true;
+        if (new File(root, file).isFile() && !off.contains(file)) return true;
+        for (Mod m : mods(c)) {
+            if (off.contains(m.name)) continue;
+            File candidate = new File(root, m.name);
+            if (candidate.isDirectory() && containsFile(candidate, file, 0)) return true;
         }
         return false;
     }
