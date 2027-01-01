@@ -143,7 +143,7 @@ public final class TouchControlsView extends View {
         add(new Control("dpad", DPAD, "", "", 0, TRIGGER_NONE, grey, .315f, .85f, .22f, true));
         add(new Control("a", BUTTON, "A", "PASE", A, TRIGGER_NONE, 0xFF43C463, .855f, .84f, .19f, true));
         add(new Control("b", BUTTON, "B", "CENTRO", B, TRIGGER_NONE, 0xFFF0453F, .935f, .67f, .19f, true));
-        add(new Control("x", BUTTON, "X", "TIRO", X, TRIGGER_NONE, 0xFF3D9BFF, .775f, .67f, .19f, true));
+        add(new Control("x", BUTTON, "X", "TEKAN / TIRO", X, TRIGGER_NONE, 0xFF3D9BFF, .775f, .67f, .19f, true));
         add(new Control("y", BUTTON, "Y", "HUECO", Y, TRIGGER_NONE, 0xFFFFC23C, .855f, .50f, .19f, true));
         add(new Control("onetwo", BUTTON, "1-2", "LB+A", LB | A, TRIGGER_NONE, 0xFF2ECC71, .94f, .39f, .13f, true));
         add(new Control("rb", BUTTON, "RB", "CORRER", RB, TRIGGER_NONE, grey, .70f, .87f, .18f, true));

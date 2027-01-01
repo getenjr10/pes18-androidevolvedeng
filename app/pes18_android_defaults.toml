@@ -19,6 +19,8 @@ banjo_hot_guard_calls = 0
 banjo_hot_guard_period = 0
 
 pes18_menu_frames_ahead0 = true
+# Club/team selection is menu-heavy: keep all frames ahead at zero to avoid stale overlap and slowdowns.
+rr6_frames_ahead = 0
 # Tim dan klub yang memakai kit/crest komposit harus tetap sinkron saat masuk menu maupun saat pertandingan.
 pes18_writeback_composed_rate = true
 pes18_resolve_kick_wait = true
