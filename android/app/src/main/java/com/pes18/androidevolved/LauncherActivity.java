@@ -1073,10 +1073,10 @@ public final class LauncherActivity extends Activity {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout panel = column();
-        panel.setPadding(dp(20), dp(16), dp(20), dp(18));
+        panel.setPadding(dp(16), dp(12), dp(16), dp(12));
         GradientDrawable pBg = new GradientDrawable();
         pBg.setColor(0xF6091122);
-        pBg.setCornerRadius(dp(20));
+        pBg.setCornerRadius(dp(18));
         pBg.setStroke(dp(2), 0xFF0EA5E9);
         panel.setBackground(pBg);
 
@@ -1084,15 +1084,15 @@ public final class LauncherActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(new MiniIconView(this, "gamepad", 0xFF22D3EE), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        header.addView(new MiniIconView(this, "gamepad", 0xFF22D3EE), new LinearLayout.LayoutParams(dp(20), dp(20)));
         TextView title = label(tr(
                 "Guía completa de controles — PES 2018",
                 "Complete Controls Guide — PES 2018",
-                "Panduan Kontrol Lengkap — PES 2018"), 19, Color.WHITE, true);
-        title.setPadding(dp(10), 0, 0, 0);
+                "Panduan Kontrol Lengkap — PES 2018"), 16, Color.WHITE, true);
+        title.setPadding(dp(8), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         panel.addView(header);
-        panel.addView(cyanCrimsonDivider(), params(dp(2), 10));
+        panel.addView(cyanCrimsonDivider(), params(dp(2), 6));
 
         // 2x5 Grid of 10 PES 2018 controls
         final String[][] items = new String[][] {
@@ -1121,7 +1121,7 @@ public final class LauncherActivity extends Activity {
         ScrollView scroller = new ScrollView(this);
         scroller.setVerticalScrollBarEnabled(false);
         LinearLayout grid = column();
-        grid.setPadding(0, dp(10), 0, dp(10));
+        grid.setPadding(0, dp(6), 0, dp(6));
         for (int i = 0; i < items.length; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1129,9 +1129,9 @@ public final class LauncherActivity extends Activity {
             row.addView(guideTile(items[i][0], Long.decode(items[i][1]).intValue(), items[i][2], items[i][3]),
                     new LinearLayout.LayoutParams(0, -1, 1f));
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -1, 1f);
-            rp.leftMargin = dp(10);
+            rp.leftMargin = dp(8);
             row.addView(guideTile(items[i + 1][0], Long.decode(items[i + 1][1]).intValue(), items[i + 1][2], items[i + 1][3]), rp);
-            grid.addView(row, params(-2, i == 0 ? 0 : 8));
+            grid.addView(row, params(-2, i == 0 ? 0 : 5));
         }
         scroller.addView(grid);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -1140,16 +1140,16 @@ public final class LauncherActivity extends Activity {
 
         Button closeBtn = patchAccentBtn(tr(
                 "Entendido — Cerrar", "Got It — Close", "Mengerti — Tutup"), true);
-        closeBtn.setTextSize(14);
+        closeBtn.setTextSize(13);
         closeBtn.setOnClickListener(v -> dialog.dismiss());
-        panel.addView(closeBtn, params(dp(44), 6));
+        panel.addView(closeBtn, params(dp(38), 4));
 
         dialog.setContentView(panel);
         Window w = dialog.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            int width = Math.round(getResources().getDisplayMetrics().widthPixels * 0.9f);
-            int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.9f);
+            int width = Math.round(getResources().getDisplayMetrics().widthPixels * 0.92f);
+            int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.95f);
             w.setLayout(width, Math.min(maxH, dp(520)));
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             WindowManager.LayoutParams lp = w.getAttributes();
@@ -1163,26 +1163,26 @@ public final class LauncherActivity extends Activity {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.HORIZONTAL);
         tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(dp(12), dp(8), dp(12), dp(8));
+        tile.setPadding(dp(10), dp(5), dp(10), dp(5));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xE60C1628);
-        bg.setCornerRadius(dp(14));
+        bg.setCornerRadius(dp(12));
         bg.setStroke(dp(1), 0xFF233856);
         tile.setBackground(bg);
 
-        TextView badge = label(badgeText, badgeText.length() > 1 ? 11 : 14, 0xFF07111F, true);
+        TextView badge = label(badgeText, badgeText.length() > 1 ? 10 : 12, 0xFF07111F, true);
         badge.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(badgeColor);
         badge.setBackground(circle);
-        tile.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        tile.addView(badge, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
         LinearLayout texts = column();
-        texts.setPadding(dp(10), 0, 0, 0);
-        texts.addView(label(title, 13, Color.WHITE, true));
-        TextView sub = label(subtitle, 10, 0xFF94A3B8, false);
-        sub.setMaxLines(2);
+        texts.setPadding(dp(8), 0, 0, 0);
+        texts.addView(label(title, 11, Color.WHITE, true));
+        TextView sub = label(subtitle, 9, 0xFF94A3B8, false);
+        sub.setMaxLines(1);
         sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
         texts.addView(sub);
         tile.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));

@@ -115,9 +115,16 @@ public final class TouchControlsView extends View {
     private float pinchStart, sizeAtPinch;
     private int lastButtons = -1, lastLX, lastLY, lastRX, lastRY, lastLT = -1, lastRT = -1;
 
+    private String uiLang;
+    private String edgeSprintLabel = "LARI";
+    private String hiddenLabel = "MATI";
+
     public TouchControlsView(Context context) {
         super(context);
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        uiLang = resolveUiLang(context);
+        edgeSprintLabel = tr("CORRER", "SPRINT", "LARI");
+        hiddenLabel = tr("OCULTO", "HIDDEN", "MATI");
         setClickable(true);
         setHapticFeedbackEnabled(true);
         text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
@@ -129,6 +136,23 @@ public final class TouchControlsView extends View {
         load();
     }
 
+    private static String resolveUiLang(Context context) {
+        String saved = GameOptions.prefs(context).getString("ui_lang", "");
+        if ("es".equals(saved) || "en".equals(saved) || "id".equals(saved)) {
+            return saved;
+        }
+        String sys = java.util.Locale.getDefault().getLanguage();
+        if ("es".equals(sys)) return "es";
+        if ("in".equals(sys) || "id".equals(sys)) return "id";
+        return "id";
+    }
+
+    private String tr(String es, String en, String id) {
+        if ("es".equals(uiLang)) return es;
+        if ("en".equals(uiLang)) return en;
+        return id;
+    }
+
     void setHost(Host host) {
         this.host = host;
     }
@@ -137,26 +161,25 @@ public final class TouchControlsView extends View {
 
     private void createControls() {
         final int grey = 0xFF2A3440;
-        // El reparto de un juego de futbol: la izquierda mueve; en la derecha, el rombo de pases y tiro grande bajo el
-        // pulgar y los gatillos encima (correr con RB). Los letreros son los de la configuracion por defecto de PES.
-        add(new Control("ls", STICK, "", "MOVER", 0, TRIGGER_NONE, grey, .15f, .68f, .42f, true));
+        // Colors and hints matched to the Complete Controls Guide (PES 2018) across ID / EN / ES.
+        add(new Control("ls", STICK, "", tr("MOVER", "MOVE", "GERAK"), 0, TRIGGER_NONE, grey, .15f, .68f, .42f, true));
         add(new Control("dpad", DPAD, "", "", 0, TRIGGER_NONE, grey, .315f, .85f, .22f, true));
-        add(new Control("a", BUTTON, "A", "PASE", A, TRIGGER_NONE, 0xFF43C463, .855f, .84f, .19f, true));
-        add(new Control("b", BUTTON, "B", "CENTRO", B, TRIGGER_NONE, 0xFFF0453F, .935f, .67f, .19f, true));
-        add(new Control("x", BUTTON, "X", "TEKAN / TIRO", X, TRIGGER_NONE, 0xFF3D9BFF, .775f, .67f, .19f, true));
-        add(new Control("y", BUTTON, "Y", "HUECO", Y, TRIGGER_NONE, 0xFFFFC23C, .855f, .50f, .19f, true));
-        add(new Control("onetwo", BUTTON, "1-2", "LB+A", LB | A, TRIGGER_NONE, 0xFF2ECC71, .94f, .39f, .13f, true));
-        add(new Control("rb", BUTTON, "RB", "CORRER", RB, TRIGGER_NONE, grey, .70f, .87f, .18f, true));
-        add(new Control("rt", TRIGGER, "RT", "", 0, TRIGGER_RIGHT, grey, .93f, .23f, .14f, true));
-        add(new Control("lb", BUTTON, "LB", "CAMBIAR", LB, TRIGGER_NONE, grey, .07f, .26f, .15f, true));
-        add(new Control("lt", TRIGGER, "LT", "", 0, TRIGGER_LEFT, grey, .17f, .26f, .15f, true));
+        add(new Control("a", BUTTON, "A", tr("PASE / PRESIÓN", "PASS / PRESS", "UMPAN / TEKAN"), A, TRIGGER_NONE, 0xFF10F0A0, .855f, .84f, .19f, true));
+        add(new Control("b", BUTTON, "B", tr("CENTRO / ENTRADA", "CROSS / SLIDE", "SILANG / TEKEL"), B, TRIGGER_NONE, 0xFFFF4D6D, .935f, .67f, .19f, true));
+        add(new Control("x", BUTTON, "X", tr("TIRO / DESPEJE", "SHOOT / CLEAR", "TEMBAK / SAPU"), X, TRIGGER_NONE, 0xFF38BDF8, .775f, .67f, .19f, true));
+        add(new Control("y", BUTTON, "Y", tr("HUECO", "THROUGH", "TEROBOSAN"), Y, TRIGGER_NONE, 0xFFFACC15, .855f, .50f, .19f, true));
+        add(new Control("onetwo", BUTTON, "1-2", "LB+A", LB | A, TRIGGER_NONE, 0xFF10F0A0, .94f, .39f, .13f, true));
+        add(new Control("rb", BUTTON, "RB", tr("CORRER", "SPRINT", "LARI"), RB, TRIGGER_NONE, 0xFFF43F5E, .70f, .87f, .18f, true));
+        add(new Control("rt", TRIGGER, "RT", tr("REGATE", "FINESSE", "DRIBBLE"), 0, TRIGGER_RIGHT, 0xFF22D3EE, .93f, .23f, .14f, true));
+        add(new Control("lb", BUTTON, "LB", tr("CAMBIAR", "SWITCH", "GANTI"), LB, TRIGGER_NONE, 0xFF3B82F6, .07f, .26f, .15f, true));
+        add(new Control("lt", TRIGGER, "LT", tr("MANUAL", "MANUAL", "MANUAL"), 0, TRIGGER_LEFT, 0xFF60A5FA, .17f, .26f, .15f, true));
         add(new Control("back", BUTTON, "BACK", "", BACK, TRIGGER_NONE, grey, .40f, .08f, .10f, true));
         add(new Control("menu", MENU, "⚙", "", 0, TRIGGER_NONE, grey, .50f, .08f, .09f, true));
         add(new Control("start", BUTTON, "START", "", START, TRIGGER_NONE, grey, .60f, .08f, .10f, true));
-        // Ocultos al principio: la palanca derecha (regates) y los clics de las palancas.
-        add(new Control("rs", STICK, "", "REGATE", 0, TRIGGER_NONE, grey, .57f, .74f, .28f, false));
+        // Hidden initially: right stick (skills) and stick clicks.
+        add(new Control("rs", STICK, "", tr("REGATE", "SKILL", "SKILL"), 0, TRIGGER_NONE, grey, .57f, .74f, .28f, false));
         add(new Control("l3", BUTTON, "L3", "", LTHUMB, TRIGGER_NONE, grey, .27f, .26f, .11f, false));
-        add(new Control("r3", BUTTON, "R3", "", RTHUMB, TRIGGER_NONE, grey, .83f, .26f, .11f, false));
+        add(new Control("r3", BUTTON, "R3", tr("FILIGRANAS", "SKILL", "SKILL"), RTHUMB, TRIGGER_NONE, 0xFFA78BFA, .83f, .26f, .11f, false));
     }
 
     private void add(Control c) {
@@ -620,7 +643,7 @@ public final class TouchControlsView extends View {
                     canvas.drawRoundRect(rect, badgeH * .5f, badgeH * .5f, fill);
                     text.setColor(0xFFFFFFFF);
                     text.setTextSize(fontSize);
-                    canvas.drawText("MATI", cx, top + badgeH * .72f, text);
+                    canvas.drawText(hiddenLabel, cx, top + badgeH * .72f, text);
                 }
             }
         }
@@ -693,19 +716,29 @@ public final class TouchControlsView extends View {
         if (small) { drawMenuIcon(canvas, cx, cy, r * .34f, c.mask == START, a); return; }
         if (c.id.equals("onetwo")) {
             label(canvas, c.label, cx, cy + r * .14f, r * .44f, ink, a);
-            label(canvas, c.hint, cx, cy + r + Math.max(20f, r * .44f), Math.max(16f, r * .34f), 0xFF2ECC71, Math.max(220, a));
+            label(canvas, c.hint, cx, cy + r + Math.max(20f, r * .44f), Math.max(16f, r * .34f), c.color, Math.max(220, a));
             return;
         }
-        final float main = c.label.length() == 1 ? r * .86f : r * .58f;
+        final float main = c.label.length() == 1 ? r * .80f : r * .54f;
         if (c.hint.isEmpty()) {
             label(canvas, c.label, cx, cy + main * .36f, main, ink, a);
         } else if (shoulder) {
-            label(canvas, c.label, cx, cy + main * .12f, main * .9f, ink, a);
-            label(canvas, c.hint, cx, cy + r * .4f, r * .23f, 0xFFD5DEE8, a);
+            final float hintSize = fitTextSize(c.hint, r * .22f, r * 1.56f);
+            label(canvas, c.label, cx, cy + main * .04f, main * .84f, ink, a);
+            label(canvas, c.hint, cx, cy + r * .43f, hintSize, c.pressed ? 0xFFFFFFFF : 0xFFE2E8F0, a);
         } else {
-            label(canvas, c.label, cx, cy + main * .2f, main, ink, a);
-            label(canvas, c.hint, cx, cy + r * .6f, r * .23f, c.pressed ? 0xFFFFFFFF : 0xFFD5DEE8, a);
+            final float hintSize = fitTextSize(c.hint, r * .22f, r * 1.44f);
+            label(canvas, c.label, cx, cy + main * .12f, main, ink, a);
+            label(canvas, c.hint, cx, cy + r * .56f, hintSize, c.pressed ? 0xFFFFFFFF : 0xFFE2E8F0, a);
         }
+    }
+
+    private float fitTextSize(String s, float maxSize, float maxWidth) {
+        if (s == null || s.isEmpty()) return maxSize;
+        text.setTextSize(maxSize);
+        float w = text.measureText(s);
+        if (w <= maxWidth || w <= 0f) return maxSize;
+        return Math.max(9f, maxSize * (maxWidth / w));
     }
 
     private void drawStick(Canvas canvas, Control c, float x, float y, float r, int a) {
@@ -739,7 +772,7 @@ public final class TouchControlsView extends View {
             fill.setColor(0xFFA3E635);
             rect.set(cx - badgeW * .5f, top, cx + badgeW * .5f, top + badgeH);
             canvas.drawRoundRect(rect, badgeH * .5f, badgeH * .5f, fill);
-            label(canvas, "LARI", cx, top + badgeH * .72f, fontSize, 0xFF111827, 255);
+            label(canvas, edgeSprintLabel, cx, top + badgeH * .72f, fontSize, 0xFF111827, 255);
         }
     }
 

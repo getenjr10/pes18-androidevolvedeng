@@ -647,7 +647,7 @@ void KickOffSegment_hook(u32 device_va) {
     return;
   if (!IsRecordingCommandBuffer(device_va)) {
     KickDevice(device, device_va);
-    if (::renut::gpu::Pes18TakeResolvePending() || ::renut::gpu::Pes18RecentWriteBack())  // PES18-NX: as KickOff_hook
+    if (::renut::gpu::Pes18RecentWriteBack())  // PES18-NX: let KickOff_hook drain pending resolves without stalling mid-frame segments
       render_thread::Drain();
   }
   native::RewindRing(native::DeviceAt(device_va));

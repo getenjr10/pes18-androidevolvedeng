@@ -27233,6 +27233,7 @@ void QueueResolveReadbackLocked(VideoState &s, HostTexture *dest, uint32_t slice
     struct Use {
       uint32_t times = 0, consecutive = 0;
       uint64_t frame = UINT64_MAX;
+      uint64_t last_wb_frame = UINT64_MAX;  // avoid duplicate/flood synchronous write-backs in Club Select bursts
       uint64_t window_start = 0;  // PES18-NX (2026-12-13): the 60-frame window's first frame and its resolves
       uint32_t window_count = 0;
       bool per_frame = false;  // PES18-NX (2026-12-13): sticky until the destination rests 120 frames
@@ -27240,8 +27241,10 @@ void QueueResolveReadbackLocked(VideoState &s, HostTexture *dest, uint32_t slice
     static std::unordered_map<u32, Use> uses;
     Use &use = uses[dest->base_page];
     const uint64_t prior_frame = use.frame;  // PES18-NX (pes18_diag_writeback)
-    if (use.per_frame && use.frame != UINT64_MAX && g_texture_frame - use.frame > 120)
+    if (use.frame != UINT64_MAX && g_texture_frame - use.frame > 120) {
       use.per_frame = false;  // rested: what it gets next is a new composition
+      use.last_wb_frame = UINT64_MAX;
+    }
     if (use.frame + 1 == g_texture_frame)
       ++use.consecutive;
     else if (use.frame != g_texture_frame)
@@ -27284,8 +27287,18 @@ void QueueResolveReadbackLocked(VideoState &s, HostTexture *dest, uint32_t slice
 #line 26437  // pgo_keep_lines
       use.per_frame = true;
     const bool screen = Pes18ScreenImageKept(dest->width, dest->height, dest->base_page);  // PES18-NX (2026-12-25)
-    const bool every_frame = screen || (!kit && !reread &&
-                             (rate_rule ? use.per_frame : (use.times >= 12 || use.consecutive >= 3)));
+    // On mobile GPUs, a reinterpreted UI page resolved every frame in Exhibition Club Select previously bypassed
+    // rate_rule permanently, locking the renderer into synchronous SubmitAndWaitLocked() + Drain() at ~1 FPS.
+    // Throttle sustained non-kit reread bursts to once every 8 frames and deduplicate same-frame write-backs so
+    // crests/cards still refresh quickly without freezing the menu.
+    const bool same_frame_dup = !kit && use.last_wb_frame == g_texture_frame;
+    const bool reread_flood = reread && !kit && (use.consecutive >= 6u || use.window_count > 16u) &&
+                              use.last_wb_frame != UINT64_MAX && (g_texture_frame - use.last_wb_frame) < 8u;
+    const bool kit_loop = kit && use.consecutive >= 48u &&
+                          use.last_wb_frame != UINT64_MAX && (g_texture_frame - use.last_wb_frame) < 8u;
+    const bool every_frame = screen || same_frame_dup || reread_flood || kit_loop ||
+                             (!kit && !reread &&
+                              (rate_rule ? use.per_frame : (use.times >= 12 || use.consecutive >= 3)));
 #line 26440  // pgo_keep_lines
     ++use.times;
     if (!screen)  // the game's thread does not wait for these (Pes18NoteResolveQueued): the page's mark is for the others
@@ -27331,6 +27344,7 @@ void QueueResolveReadbackLocked(VideoState &s, HostTexture *dest, uint32_t slice
       if (count < 32)
         RGPU_INFO("[pes18 writeback] {} starting: {:08X} ({}x{})", count + 1, dest->guest_va, dest->width, dest->height);
       const uint32_t written = detail::ReadBackResolveImageLocked(dest, fetch);
+      use.last_wb_frame = g_texture_frame;
       const double wb_ms =
           std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wb_t0).count();
       if (count < 32 || wb_ms > 20.0)

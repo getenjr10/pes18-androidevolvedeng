@@ -396,18 +396,23 @@ export const TouchControlsCanvas = forwardRef<TouchControlsHandle, Props>(functi
           drawMenuIcon(cx, cy, r * 0.34, c.mask === XINPUT.START, alpha);
         } else if (c.id === 'onetwo') {
           drawLabel(c.label, cx, cy + r * 0.14, r * 0.44, ink, alpha);
-          drawLabel(tRef.current.controlHints.onetwo ?? c.hint, cx, cy + r + Math.max(12, r * 0.44), Math.max(10, r * 0.34), '#2ECC71', Math.max(0.85, alpha));
+          drawLabel(tRef.current.controlHints.onetwo ?? c.hint, cx, cy + r + Math.max(12, r * 0.44), Math.max(10, r * 0.34), c.color, Math.max(0.85, alpha));
         } else {
-          const main = c.label.length === 1 ? r * 0.86 : r * 0.58;
+          const main = c.label.length === 1 ? r * 0.8 : r * 0.54;
           const hint = tRef.current.controlHints[c.id] ?? c.hint;
+          const fitHint = (textStr: string, maxSize: number, maxWidth: number) => {
+            ctx.font = `700 ${maxSize}px "Inter", system-ui, sans-serif`;
+            const w = ctx.measureText(textStr).width;
+            return w > maxWidth && w > 0 ? Math.max(6, maxSize * (maxWidth / w)) : maxSize;
+          };
           if (!hint) {
             drawLabel(c.label, cx, cy + main * 0.36, main, ink, alpha);
           } else if (shoulder) {
-            drawLabel(c.label, cx, cy + main * 0.12, main * 0.9, ink, alpha);
-            drawLabel(hint, cx, cy + r * 0.4, r * 0.23, '#D5DEE8', alpha);
+            drawLabel(c.label, cx, cy + main * 0.04, main * 0.84, ink, alpha);
+            drawLabel(hint, cx, cy + r * 0.43, fitHint(hint, r * 0.22, r * 1.56), c.pressed ? '#FFFFFF' : '#E2E8F0', alpha);
           } else {
-            drawLabel(c.label, cx, cy + main * 0.2, main, ink, alpha);
-            drawLabel(hint, cx, cy + r * 0.6, r * 0.23, c.pressed ? '#FFFFFF' : '#D5DEE8', alpha);
+            drawLabel(c.label, cx, cy + main * 0.12, main, ink, alpha);
+            drawLabel(hint, cx, cy + r * 0.56, fitHint(hint, r * 0.22, r * 1.44), c.pressed ? '#FFFFFF' : '#E2E8F0', alpha);
           }
         }
       }

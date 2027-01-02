@@ -3978,7 +3978,7 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
           dest_fetch.dword[i] = r.desc[i];
         bool unwritten = false;
         if (Pes18FlashFirstWriteBackOn() && Pes18EncoderReadbackOn() && !Pes18ReinterpretedPage(r.base_page) &&
-            r.resolve_interval != UINT64_MAX &&
+            !r.pes18_in_memory && r.resolve_interval != UINT64_MAX &&
             ((r.width <= 512 && r.height <= 512) || Pes18ScreenImageKept(r.width, r.height, r.base_page))) {
 #line 3743  // pgo_keep_lines
           KnowGuestExtent(dest_fetch, *it->second);
@@ -3986,8 +3986,10 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
         }
         if (unwritten) {
           const uint32_t written = detail::ReadBackResolveImageLocked(it->second, dest_fetch);
-          if (written)
+          if (written) {
+            it->second->pes18_in_memory = true;
             Pes18NoteWriteBack();
+          }
           static uint32_t first_logged = 0;
           if (first_logged++ < 64)
             RGPU_INFO("[pes18 writeback] first sight of {:08X} ({}x{}, resolved {} frames ago) as format {}: {} texels "
