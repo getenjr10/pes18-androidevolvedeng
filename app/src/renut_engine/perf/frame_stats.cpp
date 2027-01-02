@@ -186,6 +186,7 @@ REXCVAR_DEFINE_BOOL(pes18_diag_camera, false, "PES18", "Diagnostic: the camera's
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 namespace renut::gpu { std::atomic<bool> g_pes18_camera{false}; }  // (render/draw.cpp)
 extern std::atomic<uint32_t> g_pes18_game_interval;  // (d3d/hooks/state.cpp): 2 = a scene the game itself runs at 30
+#include "renut_engine/perf/pes18_android_sampler.h"
 namespace renut::frame_stats {
 namespace {
 void Pes18StallNote(double ms) {
@@ -197,6 +198,7 @@ void Pes18StallNote(double ms) {
     }
     return v;
   }();
+  pes18_android_sampler::OnFrame(over);
   if (over <= 0 || ms < over || ms > 5000.0 || ::g_pes18_game_interval.load(std::memory_order_relaxed) == 2)
     return;
   const uint64_t now = rex::system::waitreg::NowNs();
