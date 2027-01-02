@@ -13,68 +13,81 @@ import android.provider.DocumentsContract.Document;
 final class PatchArchive {
     private static final long MAX_TOTAL = 2L * 1024 * 1024 * 1024;
     private static final int MAX_ENTRIES = 5000;
+    private static final int MAX_FOLDER_DEPTH = 6;
 
     static void installFile(Context c, Uri uri, String displayName) throws IOException {
-        String name = displayName == null ? "Imported patch" : displayName;
-        String lower = name.toLowerCase(Locale.ROOT);
-        name = safeName(name.replaceFirst("(?i)\\.(zip|cpk)$", ""));
-        File dest = uniqueFolder(GameFiles.modsFolder(c), name);
+        String rawName = displayName == null || displayName.trim().isEmpty() ? "Imported patch" : displayName;
+        String lower = rawName.toLowerCase(Locale.ROOT);
         String mime = c.getContentResolver().getType(uri);
-        boolean zip = lower.endsWith(".zip")
-                || (mime != null && mime.contains("zip"));
-        if (!zip) {
-            if (!lower.endsWith(".cpk"))
-                throw new IOException("Only CPK files or ZIP packages are supported.");
-            copyUri(c, uri, new File(dest, safeName(displayName == null ? "patch.cpk" : displayName)));
-            return;
+        boolean zip = lower.endsWith(".zip") || (mime != null && mime.contains("zip"));
+        if (!zip && !lower.endsWith(".cpk")) {
+            throw new IOException("Only .cpk files or .zip packages containing .cpk are supported.");
         }
-        extractZip(c, uri, dest);
+        String folderName = safeName(rawName.replaceFirst("(?i)\\.(zip|cpk)$", ""));
+        File dest = uniqueFolder(GameFiles.modsFolder(c), folderName);
+        try {
+            if (!zip) {
+                copyUri(c, uri, safeChild(dest, safeName(baseName(rawName))));
+                return;
+            }
+            extractZip(c, uri, dest);
+        } catch (IOException | RuntimeException e) {
+            deleteTree(dest);
+            throw e;
+        }
     }
 
     static void installFolder(Context c, Uri folderUri, String displayName) throws IOException {
-        String name = safeName(displayName == null || displayName.isEmpty() ? "Imported patch" : displayName);
+        String name = safeName(displayName == null || displayName.trim().isEmpty() ? "Imported patch" : displayName);
         File dest = uniqueFolder(GameFiles.modsFolder(c), name);
-        copyDocumentFolder(c, folderUri, DocumentsContract.getTreeDocumentId(folderUri), dest);
-        if (!containsCpk(dest))
-            throw new IOException("The selected folder does not contain .cpk files.");
+        try {
+            Set<String> usedNames = new HashSet<>();
+            copyDocumentFolder(c, folderUri, DocumentsContract.getTreeDocumentId(folderUri), dest, 0, usedNames);
+            if (!containsCpk(dest)) {
+                throw new IOException("The selected folder does not contain .cpk files.");
+            }
+        } catch (IOException | RuntimeException e) {
+            deleteTree(dest);
+            throw e;
+        }
     }
 
+    /** Extracts every .cpk flat into dest/<file.cpk> so the engine sees a 1-level mod folder. */
     private static void extractZip(Context c, Uri uri, File dest) throws IOException {
         int entries = 0;
         long total = 0;
+        Set<String> usedNames = new HashSet<>();
         try (InputStream in = c.getContentResolver().openInputStream(uri)) {
             if (in == null) throw new IOException("Could not open the patch ZIP.");
             try (ZipInputStream zip = new ZipInputStream(in)) {
                 ZipEntry entry;
+                byte[] buffer = new byte[65536];
                 while ((entry = zip.getNextEntry()) != null) {
                     if (++entries > MAX_ENTRIES) throw new IOException("The patch contains too many files.");
-                    String name = entry.getName();
-                    if (!name.toLowerCase(Locale.ROOT).endsWith(".cpk")) continue;
-                    name = name.replace('\\', '/');
-                    while (name.startsWith("/")) name = name.substring(1);
-                    if (name.isEmpty() || name.contains("../") || name.contains("/./")) continue;
-                    File out = new File(dest, name);
-                    String prefix = dest.getCanonicalPath() + File.separator;
-                    if (!out.getCanonicalPath().startsWith(prefix))
-                        throw new IOException("The patch contains an unsafe path.");
-                    out.getParentFile().mkdirs();
+                    if (entry.isDirectory()) continue;
+                    String entryPath = entry.getName().replace('\\', '/');
+                    if (isIgnoredEntry(entryPath)) continue;
+                    String fileName = baseName(entryPath);
+                    if (!fileName.toLowerCase(Locale.ROOT).endsWith(".cpk")) continue;
+                    File out = uniqueChild(dest, safeName(fileName), usedNames);
                     long size = 0;
                     try (OutputStream output = new FileOutputStream(out)) {
-                        byte[] buffer = new byte[65536];
                         int n;
                         while ((n = zip.read(buffer)) != -1) {
                             size += n;
                             total += n;
-                            if (size > MAX_TOTAL || total > MAX_TOTAL)
+                            if (size > MAX_TOTAL || total > MAX_TOTAL) {
                                 throw new IOException("The patch package is too large.");
+                            }
                             output.write(buffer, 0, n);
                         }
                     }
                 }
             }
         }
-        if (!containsCpk(dest))
+        if (!containsCpk(dest)) {
             throw new IOException("The ZIP does not contain .cpk files.");
+        }
     }
 
     private static void copyUri(Context c, Uri uri, File dest) throws IOException {
@@ -85,7 +98,10 @@ final class PatchArchive {
         }
     }
 
-    private static void copyDocumentFolder(Context c, Uri treeRoot, String documentId, File dest) throws IOException {
+    /** Walks nested SAF subfolders and copies every .cpk flat into dest/<file.cpk>. */
+    private static void copyDocumentFolder(
+            Context c, Uri treeRoot, String documentId, File dest, int depth, Set<String> usedNames) throws IOException {
+        if (depth > MAX_FOLDER_DEPTH) return;
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeRoot, documentId);
         android.database.Cursor cursor = c.getContentResolver().query(children,
                 new String[]{Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE},
@@ -94,11 +110,13 @@ final class PatchArchive {
         try (cursor) {
             while (cursor.moveToNext()) {
                 String id = cursor.getString(0), name = cursor.getString(1), mime = cursor.getString(2);
+                if (name == null || name.isEmpty() || name.equalsIgnoreCase("__MACOSX") || isIgnoredEntry(name)) continue;
                 Uri uri = DocumentsContract.buildDocumentUriUsingTree(treeRoot, id);
-                if (Document.MIME_TYPE_DIR.equals(mime))
-                    copyDocumentFolder(c, treeRoot, id, new File(dest, safeName(name)));
-                else if (name != null && name.toLowerCase(Locale.ROOT).endsWith(".cpk")) {
-                    copyUri(c, uri, new File(dest, safeName(name)));
+                if (Document.MIME_TYPE_DIR.equals(mime)) {
+                    copyDocumentFolder(c, treeRoot, id, dest, depth + 1, usedNames);
+                } else if (name.toLowerCase(Locale.ROOT).endsWith(".cpk")) {
+                    File out = uniqueChild(dest, safeName(baseName(name)), usedNames);
+                    copyUri(c, uri, out);
                 }
             }
         }
@@ -113,6 +131,45 @@ final class PatchArchive {
             if (total > MAX_TOTAL) throw new IOException("The patch package is too large.");
             out.write(buffer, 0, n);
         }
+    }
+
+    private static boolean isIgnoredEntry(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        String base = baseName(path);
+        return lower.startsWith("__macosx/") || lower.contains("/__macosx/") || base.startsWith("._");
+    }
+
+    private static String baseName(String path) {
+        String clean = path.replace('\\', '/');
+        while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        int slash = clean.lastIndexOf('/');
+        return slash >= 0 ? clean.substring(slash + 1) : clean;
+    }
+
+    private static File safeChild(File dest, String fileName) throws IOException {
+        File out = new File(dest, fileName);
+        String prefix = dest.getCanonicalPath() + File.separator;
+        if (!out.getCanonicalPath().startsWith(prefix)) {
+            throw new IOException("The patch contains an unsafe path.");
+        }
+        return out;
+    }
+
+    private static File uniqueChild(File dest, String fileName, Set<String> usedNames) throws IOException {
+        String candidate = fileName;
+        String lower = candidate.toLowerCase(Locale.ROOT);
+        if (usedNames.contains(lower)) {
+            int dot = fileName.lastIndexOf('.');
+            String stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+            String ext = dot > 0 ? fileName.substring(dot) : "";
+            int n = 2;
+            do {
+                candidate = stem + " (" + n++ + ")" + ext;
+                lower = candidate.toLowerCase(Locale.ROOT);
+            } while (usedNames.contains(lower));
+        }
+        usedNames.add(lower);
+        return safeChild(dest, candidate);
     }
 
     private static boolean containsCpk(File folder) {
@@ -132,6 +189,16 @@ final class PatchArchive {
         while (dest.exists()) dest = new File(root, name + " (" + i++ + ")");
         if (!dest.mkdirs()) throw new IOException("Could not create the patch folder.");
         return dest;
+    }
+
+    private static void deleteTree(File target) {
+        if (target == null || !target.exists()) return;
+        File[] children = target.listFiles();
+        if (children != null) {
+            for (File child : children) deleteTree(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        target.delete();
     }
 
     private static String safeName(String name) {

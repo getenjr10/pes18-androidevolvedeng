@@ -156,7 +156,7 @@ public final class GameActivity extends SDLActivity implements TouchControlsView
         args.add("--user_data_root=" + new File(root, "user").getAbsolutePath());
         args.add("--cache_root=" + new File(root, "cache").getAbsolutePath());
         args.add("--game_mods_folder=" + GameFiles.modsFolder(this).getAbsolutePath());
-        args.add("--game_mods_off=" + String.join("|", GameFiles.modsOff(this)));
+        args.add("--game_mods_off=" + GameFiles.modsOffArg(this));
         GpuDrivers.arguments(this, args);
         GameOptions.arguments(this, args);
         for (String e : testArguments()) {

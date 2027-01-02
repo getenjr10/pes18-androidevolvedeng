@@ -126,6 +126,7 @@ final class GameFiles {
     static boolean hasArchive(Context c, String file) {
         File root = modsFolder(c), data = dataRoot(c); Set<String> off = modsOff(c);
         if (data != null && new File(data, file).isFile()) return true;
+        if (!patchesEnabled(c)) return false;
         if (new File(root, file).isFile() && !off.contains(file)) return true;
         for (Mod m : mods(c)) {
             if (off.contains(m.name)) continue;
@@ -134,7 +135,36 @@ final class GameFiles {
         }
         return false;
     }
+    static boolean patchesEnabled(Context c) {
+        return GameOptions.prefs(c).getBoolean("patches_enabled", true);
+    }
+    static void setPatchesEnabled(Context c, boolean on) {
+        GameOptions.prefs(c).edit().putBoolean("patches_enabled", on).commit();
+    }
     static Set<String> modsOff(Context c) { return new HashSet<>(GameOptions.prefs(c).getStringSet("mods_off", Collections.emptySet())); }
+    static String modsOffArg(Context c) {
+        if (!patchesEnabled(c)) {
+            LinkedHashSet<String> all = new LinkedHashSet<>(modsOff(c));
+            for (Mod m : mods(c)) all.add(m.name);
+            return String.join("|", all);
+        }
+        return String.join("|", modsOff(c));
+    }
+    static boolean hasPatch105(Context c) {
+        for (Mod m : mods(c)) {
+            String low = m.name.toLowerCase(Locale.ROOT);
+            if (low.contains("1.05") || low.contains("105") || low.contains("dt80")) return true;
+        }
+        File data = dataRoot(c);
+        if (data != null) {
+            File[] files = data.listFiles();
+            if (files != null) for (File f : files) {
+                String low = f.getName().toLowerCase(Locale.ROOT);
+                if (low.startsWith("dt80") || low.contains("1.05")) return true;
+            }
+        }
+        return false;
+    }
     static void setModOn(Context c, String name, boolean on) {
         Set<String> off = modsOff(c);
         if (on) off.remove(name); else off.add(name);

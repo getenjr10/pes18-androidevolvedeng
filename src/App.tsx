@@ -34,8 +34,11 @@ import {
 import {
   getFolderProblem,
   hasArchive,
+  hasPatch105,
   loadModsOff,
+  loadPatchesEnabled,
   saveModsOff,
+  savePatchesEnabled,
   scanFileList,
   scanModsFileList,
   type ModInfo,
@@ -59,7 +62,9 @@ type ActiveModal =
   | { kind: 'option'; option: GameOptionDef }
   | { kind: 'deleteDriver' }
   | { kind: 'gpuResult'; text: string }
-  | { kind: 'resetControls' };
+  | { kind: 'resetControls' }
+  | { kind: 'controlsGuide' }
+  | { kind: 'managePatches' };
 
 interface BatteryLike {
   level: number;
@@ -146,6 +151,7 @@ export function App() {
   const [customMods, setCustomMods] = useState<ModInfo[] | null>(null);
   const [customLooseArchives, setCustomLooseArchives] = useState<string[]>([]);
   const [modsOff, setModsOff] = useState<Set<string>>(() => loadModsOff());
+  const [patchesEnabled, setPatchesEnabled] = useState<boolean>(() => loadPatchesEnabled());
 
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const [playing, setPlaying] = useState(false);
@@ -157,6 +163,7 @@ export function App() {
 
   const gameDirInputRef = useRef<HTMLInputElement | null>(null);
   const modsDirInputRef = useRef<HTMLInputElement | null>(null);
+  const patchFileInputRef = useRef<HTMLInputElement | null>(null);
   const driverZipInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -310,10 +317,26 @@ export function App() {
 
   const folderProblem = getFolderProblem(effectiveScan, uiLang);
   const folderReady = gameScan !== null && folderProblem === null;
-  const hasMex = hasArchive(effectiveScan, modsOff, 'dt20_mex_x36.cpk');
+  const hasMex = hasArchive(effectiveScan, modsOff, 'dt20_mex_x36.cpk', patchesEnabled);
+  const patch105Detected = hasPatch105(effectiveMods, [
+    ...(gameScan?.looseArchives ?? []),
+    ...customLooseArchives,
+  ]);
 
-  const activeModsCount = effectiveMods.filter((m) => !modsOff.has(m.name)).length;
-  const singleActiveMod = activeModsCount === 1 ? effectiveMods.find((m) => !modsOff.has(m.name))?.name ?? '' : '';
+  const activeModsCount = patchesEnabled
+    ? effectiveMods.filter((m) => !modsOff.has(m.name)).length
+    : 0;
+  const singleActiveMod =
+    activeModsCount === 1
+      ? effectiveMods.find((m) => !modsOff.has(m.name))?.name ?? ''
+      : '';
+
+  const effectiveModsOffList = useMemo(() => {
+    if (patchesEnabled) return Array.from(modsOff);
+    const all = new Set(modsOff);
+    for (const m of effectiveMods) all.add(m.name);
+    return Array.from(all);
+  }, [patchesEnabled, modsOff, effectiveMods]);
 
   const launchArgs = useMemo(
     () =>
@@ -321,12 +344,20 @@ export function App() {
         prefs,
         gameFolder: gameScan?.folderName ?? 'pes18',
         modsFolder: effectiveModsFolder,
-        modsOff: Array.from(modsOff),
+        modsOff: effectiveModsOffList,
         hasMexArchive: hasMex,
         recommendedRes: profile.resolution,
         activeDriverName: currentDriver?.library ?? null,
       }),
-    [prefs, gameScan, effectiveModsFolder, modsOff, hasMex, profile.resolution, currentDriver],
+    [
+      prefs,
+      gameScan,
+      effectiveModsFolder,
+      effectiveModsOffList,
+      hasMex,
+      profile.resolution,
+      currentDriver,
+    ],
   );
 
   const issueReport = useMemo(
@@ -338,10 +369,19 @@ export function App() {
         driverDescription: driverLabel,
         folderProblem,
         mods: effectiveMods,
-        modsOff,
+        modsOff: new Set(effectiveModsOffList),
         lang: uiLang,
       }),
-    [prefs, profile, gpuReport, driverLabel, folderProblem, effectiveMods, modsOff, uiLang],
+    [
+      prefs,
+      profile,
+      gpuReport,
+      driverLabel,
+      folderProblem,
+      effectiveMods,
+      effectiveModsOffList,
+      uiLang,
+    ],
   );
 
   const toggleMod = (name: string, enabled: boolean) => {
@@ -352,6 +392,11 @@ export function App() {
       saveModsOff(next);
       return next;
     });
+  };
+
+  const changePatchesEnabled = (on: boolean) => {
+    setPatchesEnabled(on);
+    savePatchesEnabled(on);
   };
 
   const handleGameDirSelected = (files: FileList | null) => {
@@ -373,6 +418,34 @@ export function App() {
     setCustomMods(scanned.mods);
     setCustomLooseArchives(scanned.looseArchives);
     showToast(t.modsLoadedToast(scanned.folderName));
+  };
+
+  const handlePatchFilesSelected = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const added: ModInfo[] = [];
+    const loose: string[] = [];
+    for (const f of Array.from(files)) {
+      added.push({
+        name: f.name,
+        files: 1,
+        bytes: f.size,
+        archives: [f.name.toLowerCase()],
+      });
+      loose.push(f.name.toLowerCase());
+    }
+    setCustomMods((prev) => {
+      const base = prev ?? gameScan?.mods ?? [];
+      const map = new Map<string, ModInfo>();
+      for (const m of base) map.set(m.name, m);
+      for (const m of added) map.set(m.name, m);
+      return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+    });
+    setCustomLooseArchives((prev) => Array.from(new Set([...prev, ...loose])));
+    showToast(
+      t.patchFileAddedToast(
+        added.length === 1 ? added[0].name : `${added.length} files`,
+      ),
+    );
   };
 
   const handleDriverZipSelected = (files: FileList | null) => {
@@ -476,6 +549,17 @@ export function App() {
         className="hidden"
         onChange={(e) => {
           handleModsDirSelected(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={patchFileInputRef}
+        type="file"
+        multiple
+        accept=".cpk,.bin,.zip,*/*"
+        className="hidden"
+        onChange={(e) => {
+          handlePatchFilesSelected(e.target.files);
           e.target.value = '';
         }}
       />
@@ -884,80 +968,175 @@ export function App() {
                       <span className="absolute left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
                     </span>
                   </label>
+
+                  <div className="pt-3.5 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setModal({ kind: 'controlsGuide' })}
+                      className="flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-[#0EA5E9]/70 bg-[#0A1628]/90 px-4 text-[14px] font-bold text-[#E2E8F0] transition hover:border-[#22D3EE] hover:bg-[#0D1E36]"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-[#22D3EE]" aria-hidden="true">
+                        <rect x="2" y="6" width="20" height="12" rx="5" />
+                        <path d="M6 12h4M8 10v4M15.5 11h.01M18 13h.01" />
+                      </svg>
+                      <span>{t.controlsGuideBtn}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
           {tab === 'patch' && (
-            <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3">
-              <div className="pes-card px-5 py-4">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="pes-title text-[24px] leading-none text-white">
-                      {t.patchModalTitle(effectiveModsFolder)}
-                    </h2>
-                    <p className="mt-1.5 text-[13px] text-white/65">
-                      {t.patchHint} · {t.patchCountLabel(activeModsCount, effectiveMods.length)}
-                    </p>
+            <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3.5">
+              {/* Header + cyan-to-crimson gradient divider */}
+              <div>
+                <h2 className="text-[30px] font-bold leading-tight tracking-tight text-white">
+                  {t.patchesTitle}
+                </h2>
+                <p className="mt-1 text-[14px] text-[#B8C7DC]">{t.patchesSubtitle}</p>
+                <div
+                  className="mt-3 h-[2px] w-full rounded-full"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, #06B6D4 0%, #38BDF8 45%, #E11D48 100%)',
+                  }}
+                />
+              </div>
+
+              {/* 2x2 Dark Glass Card Grid */}
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                {/* Card 1: Master Patches Switch */}
+                <div className="flex flex-col rounded-2xl border border-[#0EA5E9]/40 bg-[#081020]/85 p-5 shadow-lg backdrop-blur-sm">
+                  <div className="flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-[#22D3EE]" aria-hidden="true">
+                      <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+                      <path d="m3 12 9 4.5 9-4.5" />
+                      <path d="m3 16.5 9 4.5 9-4.5" />
+                    </svg>
+                    <h3 className="text-[17px] font-bold text-white">{t.masterSwitchTitle}</h3>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {customMods !== null && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomMods(null);
-                          setCustomModsFolder(null);
-                          setCustomLooseArchives([]);
-                        }}
-                        className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold text-[#7DC0FF] hover:bg-white/10"
-                      >
-                        {t.gameFolderDefault}
-                      </button>
-                    )}
+                  <p className="mt-2 flex-1 text-[13px] leading-relaxed text-[#AABBD2]">
+                    {t.masterSwitchDesc}
+                  </p>
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => modsDirInputRef.current?.click()}
-                      className="min-h-[40px] cursor-pointer whitespace-nowrap rounded-xl bg-gradient-to-r from-[#A50044] to-[#004D98] px-4 text-[13px] font-bold text-white hover:brightness-110"
+                      onClick={() => changePatchesEnabled(true)}
+                      className={`min-h-[42px] cursor-pointer rounded-xl px-3 text-[14px] font-bold transition ${
+                        patchesEnabled
+                          ? 'border border-[#FDA4AF]/40 bg-gradient-to-b from-[#F43F5E] to-[#E11D48] text-white shadow-md hover:brightness-110'
+                          : 'border border-[#334155] bg-[#0D1729] text-white/85 hover:border-[#0EA5E9]/60'
+                      }`}
                     >
-                      {t.chooseOtherFolder}
+                      {t.patchEnabledBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => changePatchesEnabled(false)}
+                      className={`min-h-[42px] cursor-pointer rounded-xl px-3 text-[14px] font-bold transition ${
+                        !patchesEnabled
+                          ? 'border border-[#FDA4AF]/40 bg-gradient-to-b from-[#F43F5E] to-[#E11D48] text-white shadow-md hover:brightness-110'
+                          : 'border border-[#334155] bg-[#0D1729] text-white/85 hover:border-[#0EA5E9]/60'
+                      }`}
+                    >
+                      {t.patchDisabledBtn}
                     </button>
                   </div>
                 </div>
 
-                {effectiveMods.length === 0 ? (
-                  <p className="mt-4 rounded-xl bg-white/5 px-4 py-5 text-[14px] leading-relaxed text-white/75">
-                    {t.noModsMessagePrefix}
-                    <code className="font-mono text-[#EDBB00]">.cpk</code>
-                    {t.noModsMessageSuffix}
-                  </p>
-                ) : (
-                  <div className="mt-3 flex flex-col gap-2">
-                    {effectiveMods.map((m) => {
-                      const enabled = !modsOff.has(m.name);
-                      return (
-                        <label
-                          key={m.name}
-                          className="pes-row flex min-h-[56px] cursor-pointer items-center justify-between gap-3 px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate text-[14px] font-semibold text-white">{m.name}</div>
-                            <div className="text-[12px] tabular-nums text-white/60">
-                              {m.files} {m.files === 1 ? t.fileSingular : t.filePlural} ·{' '}
-                              {Math.round(m.bytes / (1024 * 1024))} MB
-                            </div>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={enabled}
-                            onChange={(e) => toggleMod(m.name, e.target.checked)}
-                            className="h-5 w-5 shrink-0 cursor-pointer accent-[#DC1450]"
-                          />
-                        </label>
-                      );
-                    })}
+                {/* Card 2: Game Patch 1.05.02 */}
+                <div className="flex flex-col rounded-2xl border border-[#0EA5E9]/40 bg-[#081020]/85 p-5 shadow-lg backdrop-blur-sm">
+                  <div className="flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-[#22D3EE]" aria-hidden="true">
+                      <path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z" />
+                    </svg>
+                    <h3 className="text-[17px] font-bold text-white">{t.patch105Title}</h3>
                   </div>
-                )}
+                  <p
+                    className={`mt-2 flex-1 text-[13px] leading-relaxed ${
+                      patch105Detected && patchesEnabled ? 'text-[#5EEAD4]' : 'text-[#AABBD2]'
+                    }`}
+                  >
+                    {patch105Detected
+                      ? patchesEnabled
+                        ? t.patch105FoundOn
+                        : t.patch105FoundOff
+                      : t.patch105Missing}
+                  </p>
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={() => patchFileInputRef.current?.click()}
+                      className="min-h-[42px] cursor-pointer rounded-xl border border-[#0EA5E9]/60 bg-[#0A1628] px-5 text-[14px] font-semibold text-[#E2E8F0] transition hover:border-[#22D3EE] hover:bg-[#0D1E36]"
+                    >
+                      {t.patch105ManageBtn}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card 3: Import Extracted Patch */}
+                <div className="flex flex-col rounded-2xl border border-[#0EA5E9]/40 bg-[#081020]/85 p-5 shadow-lg backdrop-blur-sm">
+                  <div className="flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-[#22D3EE]" aria-hidden="true">
+                      <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+                      <path d="m3 12 9 4.5 9-4.5" />
+                      <path d="m3 16.5 9 4.5 9-4.5" />
+                    </svg>
+                    <h3 className="text-[17px] font-bold text-white">{t.importPatchTitle}</h3>
+                  </div>
+                  <p className="mt-2 flex-1 text-[13px] leading-relaxed text-[#AABBD2]">
+                    {t.importPatchDesc}
+                  </p>
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => patchFileInputRef.current?.click()}
+                      className="min-h-[42px] cursor-pointer rounded-xl border border-[#FDA4AF]/40 bg-gradient-to-b from-[#F43F5E] to-[#E11D48] px-3 text-[13px] font-bold text-white shadow-md transition hover:brightness-110"
+                    >
+                      {t.addPatchFileBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => modsDirInputRef.current?.click()}
+                      className="min-h-[42px] cursor-pointer rounded-xl border border-[#334155] bg-[#0D1729] px-3 text-[13px] font-bold text-white/90 transition hover:border-[#0EA5E9]/60"
+                    >
+                      {t.addPatchFolderBtn}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Card 4: Installed Patches (N) */}
+                <div className="flex flex-col rounded-2xl border border-[#0EA5E9]/40 bg-[#081020]/85 p-5 shadow-lg backdrop-blur-sm">
+                  <div className="flex items-center gap-2.5">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0 text-[#22D3EE]" aria-hidden="true">
+                      <path d="m12 3 9 4.5-9 4.5-9-4.5Z" />
+                      <path d="m3 12 9 4.5 9-4.5" />
+                      <path d="m3 16.5 9 4.5 9-4.5" />
+                    </svg>
+                    <h3 className="text-[17px] font-bold text-white">
+                      {t.installedPatchesTitle(effectiveMods.length)}
+                    </h3>
+                  </div>
+                  <p className="mt-2 flex-1 text-[13px] leading-relaxed text-[#AABBD2]">
+                    {effectiveMods.length === 0
+                      ? t.installedPatchesEmpty
+                      : t.installedPatchesSummary(
+                          activeModsCount,
+                          effectiveMods.length,
+                          effectiveModsFolder,
+                        )}
+                  </p>
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={() => setModal({ kind: 'managePatches' })}
+                      className="min-h-[42px] cursor-pointer rounded-xl border border-[#0EA5E9]/60 bg-[#0A1628] px-5 text-[14px] font-semibold text-[#E2E8F0] transition hover:border-[#22D3EE] hover:bg-[#0D1E36]"
+                    >
+                      {t.managePatchesBtn}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1230,6 +1409,151 @@ export function App() {
         >
           {t.touchModalBody}
         </Modal>
+      )}
+
+      {/* Manage Installed Patches Modal */}
+      {modal.kind === 'managePatches' && (
+        <Modal
+          title={t.installedPatchesTitle(effectiveMods.length)}
+          onClose={() => setModal({ kind: 'none' })}
+          footer={
+            <>
+              {customMods !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomMods(null);
+                    setCustomModsFolder(null);
+                    setCustomLooseArchives([]);
+                  }}
+                  className="min-h-[40px] cursor-pointer rounded-xl px-3.5 text-sm font-semibold text-[#7DC0FF] hover:bg-white/10"
+                >
+                  {t.gameFolderDefault}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => modsDirInputRef.current?.click()}
+                className="min-h-[40px] cursor-pointer rounded-xl border border-[#0EA5E9]/60 bg-[#0A1628] px-4 text-sm font-semibold text-[#E2E8F0] hover:border-[#22D3EE]"
+              >
+                {t.chooseOtherFolder}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModal({ kind: 'none' })}
+                className="min-h-[40px] cursor-pointer rounded-xl bg-[#E11D48] px-4 text-sm font-bold text-white hover:brightness-110"
+              >
+                {t.done}
+              </button>
+            </>
+          }
+        >
+          {effectiveMods.length === 0 ? (
+            <p className="rounded-xl bg-white/5 px-4 py-4 text-[14px] leading-relaxed text-white/75">
+              {t.noModsMessagePrefix}
+              <code className="font-mono text-[#EDBB00]">.cpk</code>
+              {t.noModsMessageSuffix}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {effectiveMods.map((m) => {
+                const enabled = !modsOff.has(m.name);
+                return (
+                  <label
+                    key={m.name}
+                    className="flex min-h-[54px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#0EA5E9]/25 bg-[#0C1628] px-4 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[14px] font-semibold text-white">{m.name}</div>
+                      <div className="text-[12px] tabular-nums text-[#94A3B8]">
+                        {m.files} {m.files === 1 ? t.fileSingular : t.filePlural} ·{' '}
+                        {(m.bytes / (1024 * 1024)).toFixed(1)} MB
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => toggleMod(m.name, e.target.checked)}
+                      className="h-5 w-5 shrink-0 cursor-pointer accent-[#E11D48]"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {/* Complete Controls Guide — PES 2018 Modal */}
+      {modal.kind === 'controlsGuide' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.controlsGuideTitle}
+          onClick={() => setModal({ kind: 'none' })}
+        >
+          <div
+            className="flex max-h-[92vh] w-full max-w-[780px] flex-col rounded-[20px] border-2 border-[#0EA5E9] bg-[#091122]/96 px-6 py-5 shadow-[0_0_40px_rgba(14,165,233,0.28)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-center gap-3">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 shrink-0 text-[#22D3EE]" aria-hidden="true">
+                <rect x="2" y="6" width="20" height="12" rx="5" />
+                <path d="M6 12h4M8 10v4M15.5 11h.01M18 13h.01" />
+              </svg>
+              <h2 className="text-[20px] font-bold tracking-tight text-white sm:text-[22px]">
+                {t.controlsGuideTitle}
+              </h2>
+            </div>
+
+            {/* Thin cyan-to-crimson gradient divider */}
+            <div
+              className="mt-3 mb-4 h-[2px] w-full rounded-full"
+              style={{
+                background:
+                  'linear-gradient(90deg, #06B6D4 0%, #38BDF8 45%, #E11D48 100%)',
+              }}
+            />
+
+            {/* 2x5 Grid of 10 control pills */}
+            <div className="grid grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 pes-scroll">
+              {t.controlsGuideItems.map((item) => (
+                <div
+                  key={item.badge}
+                  className="flex items-center gap-3.5 rounded-[14px] border border-[#233856] bg-[#0C1628]/90 px-3.5 py-2.5"
+                >
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-extrabold text-[#07111F] shadow-sm ${
+                      item.badge.length > 1 ? 'text-[12px]' : 'text-[15px]'
+                    }`}
+                    style={{ backgroundColor: item.color }}
+                  >
+                    {item.badge}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-bold text-white leading-tight">
+                      {item.title}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] leading-snug text-[#94A3B8]">
+                      {item.desc}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Full-width crimson close button */}
+            <button
+              type="button"
+              onClick={() => setModal({ kind: 'none' })}
+              className="mt-4 min-h-[46px] w-full cursor-pointer rounded-xl bg-gradient-to-b from-[#F43F5E] to-[#E11D48] text-[15px] font-bold text-white shadow-lg transition hover:brightness-110"
+            >
+              {t.controlsGuideClose}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Play / Touch controls editor screen */}

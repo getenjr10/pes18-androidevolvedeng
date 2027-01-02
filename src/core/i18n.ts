@@ -188,6 +188,32 @@ export interface TranslationStrings {
   colorContrast: string;
   colorSaturation: string;
   colorOpenBtn: string;
+  // Patches 2x2 redesign
+  patchesTitle: string;
+  patchesSubtitle: string;
+  masterSwitchTitle: string;
+  masterSwitchDesc: string;
+  patchEnabledBtn: string;
+  patchDisabledBtn: string;
+  patch105Title: string;
+  patch105Missing: string;
+  patch105FoundOn: string;
+  patch105FoundOff: string;
+  patch105ManageBtn: string;
+  importPatchTitle: string;
+  importPatchDesc: string;
+  addPatchFileBtn: string;
+  addPatchFolderBtn: string;
+  installedPatchesTitle: (count: number) => string;
+  installedPatchesEmpty: string;
+  installedPatchesSummary: (active: number, total: number, folder: string) => string;
+  managePatchesBtn: string;
+  patchFileAddedToast: (name: string) => string;
+  // Complete Controls Guide modal
+  controlsGuideBtn: string;
+  controlsGuideTitle: string;
+  controlsGuideClose: string;
+  controlsGuideItems: Array<{ badge: string; color: string; title: string; desc: string }>;
 }
 
 const ES: TranslationStrings = {
@@ -435,6 +461,43 @@ const ES: TranslationStrings = {
   colorContrast: 'Contraste',
   colorSaturation: 'Saturación',
   colorOpenBtn: 'Color',
+  patchesTitle: 'Parches',
+  patchesSubtitle: 'Gestiona parches instalados y la actualización Patch 1.05.02',
+  masterSwitchTitle: 'Interruptor principal',
+  masterSwitchDesc: 'Activa o desactiva temporalmente todos los parches sin borrarlos.',
+  patchEnabledBtn: 'Activo',
+  patchDisabledBtn: 'Apagado',
+  patch105Title: 'Game Patch 1.05.02',
+  patch105Missing: 'Activo: 1.00 — Importa el archivo de actualización para subir a 1.05.02.',
+  patch105FoundOn: 'Detectado: archivo de actualización 1.05 en la lista.',
+  patch105FoundOff: 'Detectado 1.05 (desactivado por el interruptor principal).',
+  patch105ManageBtn: 'Gestionar Patch 1.05',
+  importPatchTitle: 'Importar parche extraído',
+  importPatchDesc:
+    'Tras extraer el parche con ZArchiver, elige el archivo (.cpk, DpFileList.bin, EDIT o Xbox) o la carpeta y pulsa Agregar.',
+  addPatchFileBtn: 'Agregar archivo',
+  addPatchFolderBtn: 'Agregar carpeta',
+  installedPatchesTitle: (count) => `Parches instalados (${count})`,
+  installedPatchesEmpty:
+    "Sin parches instalados aún. Usa 'Agregar archivo' para elegir un parche extraído.",
+  installedPatchesSummary: (active, total, folder) => `${active} de ${total} activos · ${folder}`,
+  managePatchesBtn: 'Gestionar parches',
+  patchFileAddedToast: (name) => `Parche agregado: ${name}`,
+  controlsGuideBtn: 'Guía completa de controles — PES 2018',
+  controlsGuideTitle: 'Guía completa de controles — PES 2018',
+  controlsGuideClose: 'Entendido — Cerrar',
+  controlsGuideItems: [
+    { badge: 'A', color: '#10F0A0', title: 'Pase / Presión', desc: 'Pase raso en ataque · Presionar defensa' },
+    { badge: 'B', color: '#FF4D6D', title: 'Centro / Entrada', desc: 'Pase alto y centro · Entrada en defensa' },
+    { badge: 'X', color: '#38BDF8', title: 'Tiro / Despeje', desc: 'Disparo a puerta · Despejar en defensa' },
+    { badge: 'Y', color: '#FACC15', title: 'Pase al hueco', desc: 'Pase al espacio · Salir el portero' },
+    { badge: 'LB', color: '#3B82F6', title: 'Cambiar jugador', desc: 'Cambio rápido al jugador más cercano' },
+    { badge: 'RB', color: '#F43F5E', title: 'Correr (Sprint)', desc: 'Correr (o empuja el stick al borde)' },
+    { badge: 'RT', color: '#22D3EE', title: 'Regate fino', desc: 'Control cercano con el stick izquierdo' },
+    { badge: 'LT', color: '#60A5FA', title: 'Control manual', desc: 'Pase y tiro en dirección manual total' },
+    { badge: 'R3', color: '#A78BFA', title: 'Filigranas', desc: 'Regates y fintas con el stick derecho' },
+    { badge: '▲▼', color: '#FBBF24', title: 'Mentalidad', desc: 'Cambio rápido entre ultra defensivo y ataque' },
+  ],
 };
 
 const EN: TranslationStrings = {
@@ -682,6 +745,43 @@ const EN: TranslationStrings = {
   colorContrast: 'Contrast',
   colorSaturation: 'Saturation',
   colorOpenBtn: 'Color',
+  patchesTitle: 'Patches',
+  patchesSubtitle: 'Manage installed patches and Patch 1.05.02 upgrade',
+  masterSwitchTitle: 'Master Patches Switch',
+  masterSwitchDesc: 'Enable or temporarily disable all installed patches without deleting them.',
+  patchEnabledBtn: 'Enabled',
+  patchDisabledBtn: 'Disabled',
+  patch105Title: 'Game Patch 1.05.02',
+  patch105Missing: 'Active: 1.00 — Import update file to upgrade to 1.05.02.',
+  patch105FoundOn: 'Detected: 1.05 update file found in patch list.',
+  patch105FoundOff: '1.05 detected (disabled by Master Switch).',
+  patch105ManageBtn: 'Manage Patch 1.05',
+  importPatchTitle: 'Import Extracted Patch',
+  importPatchDesc:
+    'After extracting the patch with ZArchiver, select the extracted patch file (.cpk, DpFileList.bin, EDIT, or Xbox file) or folder, then tap Add Patch.',
+  addPatchFileBtn: 'Add Patch File',
+  addPatchFolderBtn: 'Add Patch Folder',
+  installedPatchesTitle: (count) => `Installed Patches (${count})`,
+  installedPatchesEmpty:
+    "No patches installed yet. Use 'Add Patch File' to pick an extracted patch.",
+  installedPatchesSummary: (active, total, folder) => `${active} of ${total} active · ${folder}`,
+  managePatchesBtn: 'Manage Patches',
+  patchFileAddedToast: (name) => `Patch added: ${name}`,
+  controlsGuideBtn: 'Complete Controls Guide — PES 2018',
+  controlsGuideTitle: 'Complete Controls Guide — PES 2018',
+  controlsGuideClose: 'Got It — Close',
+  controlsGuideItems: [
+    { badge: 'A', color: '#10F0A0', title: 'Pass / Press', desc: 'Short ground pass on attack · Press defender' },
+    { badge: 'B', color: '#FF4D6D', title: 'Cross / Slide', desc: 'Lofted pass & cross · Slide Tackle on defense' },
+    { badge: 'X', color: '#38BDF8', title: 'Shoot / Clear', desc: 'Shot on goal · Clear ball from defense' },
+    { badge: 'Y', color: '#FACC15', title: 'Through Ball', desc: 'Through pass into space · Rush goalkeeper' },
+    { badge: 'LB', color: '#3B82F6', title: 'Switch Player', desc: 'Instant cursor switch to nearest player' },
+    { badge: 'RB', color: '#F43F5E', title: 'Sprint', desc: 'Sprint (or push left stick to edge for Auto Sprint)' },
+    { badge: 'RT', color: '#22D3EE', title: 'Finesse Dribble', desc: 'Close ball control & dribbling with left stick' },
+    { badge: 'LT', color: '#60A5FA', title: 'Manual Aim', desc: 'Full manual passing & shooting direction' },
+    { badge: 'R3', color: '#A78BFA', title: 'Skill Moves', desc: 'Individual skills & feints with right stick' },
+    { badge: '▲▼', color: '#FBBF24', title: 'Team Mentality', desc: 'Quick switch from Ultra Defensive to All-Out Attack' },
+  ],
 };
 
 const ID: TranslationStrings = {
@@ -931,6 +1031,43 @@ const ID: TranslationStrings = {
   colorContrast: 'Kontras',
   colorSaturation: 'Saturasi',
   colorOpenBtn: 'Warna gambar',
+  patchesTitle: 'Patch',
+  patchesSubtitle: 'Kelola patch terpasang dan update Patch 1.05.02',
+  masterSwitchTitle: 'Saklar Utama Patch',
+  masterSwitchDesc: 'Aktifkan atau matikan sementara semua patch terpasang tanpa menghapusnya.',
+  patchEnabledBtn: 'Aktif',
+  patchDisabledBtn: 'Mati',
+  patch105Title: 'Game Patch 1.05.02',
+  patch105Missing: 'Aktif: 1.00 — Impor file update untuk upgrade ke 1.05.02.',
+  patch105FoundOn: 'Terdeteksi: file update 1.05 ditemukan di daftar patch.',
+  patch105FoundOff: 'Patch 1.05 terdeteksi (dimatikan saklar utama).',
+  patch105ManageBtn: 'Kelola Patch 1.05',
+  importPatchTitle: 'Impor Patch Hasil Ekstrak',
+  importPatchDesc:
+    'Setelah ekstrak patch pakai ZArchiver, pilih file patch (.cpk, DpFileList.bin, EDIT, atau file Xbox) atau folder, lalu ketuk Tambah Patch.',
+  addPatchFileBtn: 'Tambah File Patch',
+  addPatchFolderBtn: 'Tambah Folder Patch',
+  installedPatchesTitle: (count) => `Patch Terpasang (${count})`,
+  installedPatchesEmpty:
+    "Belum ada patch terpasang. Gunakan 'Tambah File Patch' untuk memilih patch hasil ekstrak.",
+  installedPatchesSummary: (active, total, folder) => `${active} dari ${total} aktif · ${folder}`,
+  managePatchesBtn: 'Kelola Patch',
+  patchFileAddedToast: (name) => `Patch ditambahkan: ${name}`,
+  controlsGuideBtn: 'Panduan Kontrol Lengkap — PES 2018',
+  controlsGuideTitle: 'Panduan Kontrol Lengkap — PES 2018',
+  controlsGuideClose: 'Mengerti — Tutup',
+  controlsGuideItems: [
+    { badge: 'A', color: '#10F0A0', title: 'Umpan / Tekan', desc: 'Umpan pendek saat menyerang · Tekan lawan' },
+    { badge: 'B', color: '#FF4D6D', title: 'Umpan Silang / Tekel', desc: 'Umpan lambung & silang · Tekel luncur' },
+    { badge: 'X', color: '#38BDF8', title: 'Tembak / Sapu', desc: 'Tendang ke gawang · Buang bola di belakang' },
+    { badge: 'Y', color: '#FACC15', title: 'Umpan Terobosan', desc: 'Umpan ke ruang kosong · Majukan kiper' },
+    { badge: 'LB', color: '#3B82F6', title: 'Ganti Pemain', desc: 'Ganti kursor cepat ke pemain terdekat' },
+    { badge: 'RB', color: '#F43F5E', title: 'Lari Cepat', desc: 'Lari cepat (atau dorong stik kiri ke tepi)' },
+    { badge: 'RT', color: '#22D3EE', title: 'Dribble Halus', desc: 'Kontrol bola dekat dengan stik kiri' },
+    { badge: 'LT', color: '#60A5FA', title: 'Arah Manual', desc: 'Arah umpan & tembakan manual penuh' },
+    { badge: 'R3', color: '#A78BFA', title: 'Trik Skill', desc: 'Skill & goce individu dengan stik kanan' },
+    { badge: '▲▼', color: '#FBBF24', title: 'Mentalitas Tim', desc: 'Ganti cepat dari Bertahan ke Menyerang' },
+  ],
 };
 
 export const I18N: Record<UiLang, TranslationStrings> = { es: ES, en: EN, id: ID };

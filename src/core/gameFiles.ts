@@ -174,9 +174,13 @@ export function hasArchive(
   scan: ScannedGameFolder | null,
   modsOff: Set<string>,
   archiveName: string,
+  patchesEnabled = true,
 ): boolean {
   if (!scan) return false;
   const target = archiveName.toLowerCase();
+  if (!patchesEnabled) {
+    return NEEDED_ARCHIVES.includes(target) && scan.looseArchives.includes(target);
+  }
   if (scan.looseArchives.includes(target)) return true;
   for (const m of scan.mods) {
     if (!modsOff.has(m.name) && m.archives.includes(target)) return true;
@@ -184,7 +188,22 @@ export function hasArchive(
   return false;
 }
 
+export function hasPatch105(mods: ModInfo[], looseArchives: string[]): boolean {
+  for (const m of mods) {
+    const low = m.name.toLowerCase();
+    if (low.includes('1.05') || low.includes('105') || low.includes('dt80')) return true;
+    if (m.archives.some((a) => a.toLowerCase().startsWith('dt80') || a.toLowerCase().includes('1.05'))) {
+      return true;
+    }
+  }
+  return looseArchives.some((a) => {
+    const low = a.toLowerCase();
+    return low.startsWith('dt80') || low.includes('1.05');
+  });
+}
+
 const MODS_OFF_KEY = 'pes18_mods_off';
+const PATCHES_ENABLED_KEY = 'pes18_patches_enabled';
 
 export function loadModsOff(): Set<string> {
   try {
@@ -198,6 +217,23 @@ export function loadModsOff(): Set<string> {
 export function saveModsOff(set: Set<string>): void {
   try {
     localStorage.setItem(MODS_OFF_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadPatchesEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(PATCHES_ENABLED_KEY);
+    return raw === null ? true : raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function savePatchesEnabled(on: boolean): void {
+  try {
+    localStorage.setItem(PATCHES_ENABLED_KEY, on ? 'true' : 'false');
   } catch {
     // ignore
   }

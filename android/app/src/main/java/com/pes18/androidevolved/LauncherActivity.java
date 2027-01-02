@@ -539,9 +539,10 @@ public final class LauncherActivity extends Activity {
 
         // Slanted Card 2: Active profile summary
         List<GameFiles.Mod> mods = allowed ? GameFiles.mods(this) : Collections.emptyList();
+        boolean patchesOn = GameFiles.patchesEnabled(this);
         Set<String> off = GameFiles.modsOff(this);
         int onCount = 0;
-        for (GameFiles.Mod m : mods) if (!off.contains(m.name)) onCount++;
+        if (patchesOn) for (GameFiles.Mod m : mods) if (!off.contains(m.name)) onCount++;
 
         String resVal = GameOptions.get(this, GameOptions.RESOLUTION);
         if ("auto".equals(resVal)) resVal = GameOptions.resolution(this);
@@ -683,44 +684,180 @@ public final class LauncherActivity extends Activity {
         });
         card.addView(bar);
 
+        Button guideBtn = patchOutlineBtn(tr(
+                "Guía completa de controles — PES 2018",
+                "Complete Controls Guide — PES 2018",
+                "Panduan Kontrol Lengkap — PES 2018"), true);
+        guideBtn.setOnClickListener(v -> showControlsGuide());
+        card.addView(guideBtn, params(dp(44), 12));
+
         Button resetBtn = button(tr("Restablecer posición", "Reset button layout", "Reset tata letak tombol"), false);
         resetBtn.setOnClickListener(v -> {
             TouchControlsView.forget(this);
             Toast.makeText(this, tr("Botones restablecidos", "Controls reset", "Tata letak kontrol direset"), Toast.LENGTH_SHORT).show();
         });
-        card.addView(resetBtn, params(dp(42), 12));
+        card.addView(resetBtn, params(dp(42), 10));
     }
 
     private void buildPatchTab(boolean allowed) {
-        LinearLayout card = card();
-        contentHost.addView(card, params(-2, 0));
-        card.addView(label("PATCH & MODS", 14, FCB_GOLD, true));
+        LinearLayout wrap = column();
+        wrap.setPadding(dp(4), dp(2), dp(4), dp(8));
+        contentHost.addView(wrap, params(-2, 0));
+
+        // Page title + subtitle + cyan-to-crimson gradient divider
+        wrap.addView(label(tr("Parches", "Patches", "Patch"), 26, Color.WHITE, true));
+        TextView sub = label(tr(
+                "Gestiona parches instalados y la actualización Patch 1.05.02",
+                "Manage installed patches and Patch 1.05.02 upgrade",
+                "Kelola patch terpasang dan update Patch 1.05.02"), 13, 0xFFB8C7DC, false);
+        sub.setPadding(0, dp(2), 0, dp(8));
+        wrap.addView(sub);
+        wrap.addView(cyanCrimsonDivider(), params(dp(2), 0));
+
         if (!allowed) {
-            card.addView(label(tr("Primero otorga permiso de almacenamiento.", "Grant storage access first.", "Izinkan akses penyimpanan terlebih dahulu."), 13, 0xCCFFFFFF, false), params(-2, 8));
-            Button acc = button(tr("Izinkan akses", "Grant access", "Izinkan akses penyimpanan"), true);
+            LinearLayout permCard = patchCard();
+            permCard.addView(label(tr(
+                    "Primero otorga permiso de almacenamiento.",
+                    "Grant storage access first.",
+                    "Izinkan akses penyimpanan terlebih dahulu."), 13, 0xE6FFFFFF, false));
+            Button acc = patchAccentBtn(tr("Izinkan akses", "Grant access", "Izinkan akses penyimpanan"), true);
             acc.setOnClickListener(v -> GameFiles.askAccess(this, ASK_ACCESS));
-            card.addView(acc, params(dp(44), 10));
-            return;
+            permCard.addView(acc, params(dp(42), 10));
+            wrap.addView(permCard, params(-2, 12));
         }
-        List<GameFiles.Mod> mods = GameFiles.mods(this);
+
+        boolean patchesOn = allowed && GameFiles.patchesEnabled(this);
+        List<GameFiles.Mod> mods = allowed ? GameFiles.mods(this) : Collections.emptyList();
         Set<String> off = GameFiles.modsOff(this);
-        String mf = GameFiles.shortPath(GameFiles.modsFolder(this));
-        card.addView(label(mods.isEmpty()
-                ? tr("Belum ada patch .cpk di ", "No .cpk patches in ", "Belum ada patch .cpk di ") + mf
-                : mf + " · " + mods.size() + " item", 12, 0xB3FFFFFF, false), params(-2, 4));
-        for (GameFiles.Mod m : mods) {
-            boolean enabled = !off.contains(m.name);
-            card.addView(row(m.name, (enabled ? tr("Activo", "On", "Aktif") : tr("Apagado", "Off", "Mati")) + " · " + (m.bytes >> 20) + " MB", () -> {
-                GameFiles.setModOn(this, m.name, !enabled);
-                refresh();
-            }));
+        int activeCount = 0;
+        if (patchesOn) {
+            for (GameFiles.Mod m : mods) if (!off.contains(m.name)) activeCount++;
         }
-        Button manage = button(tr("Elegir otra carpeta", "Choose another folder", "Pilih folder patch lain"), true);
-        manage.setOnClickListener(v -> showMods(true));
-        card.addView(manage, params(dp(44), 12));
-        Button install = button(tr("Instalar patch", "Install patch", "Pasang patch"), true);
-        install.setOnClickListener(v -> showInstallPatchPicker());
-        card.addView(install, params(dp(44), 10));
+        boolean has105 = allowed && GameFiles.hasPatch105(this);
+
+        // Row 1: Master Patches Switch | Game Patch 1.05.02
+        LinearLayout row1 = new LinearLayout(this);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+        row1.setBaselineAligned(false);
+
+        LinearLayout masterCard = patchCard();
+        masterCard.addView(patchCardHeader("layers", tr(
+                "Interruptor principal", "Master Patches Switch", "Saklar Utama Patch")));
+        TextView masterDesc = label(tr(
+                "Activa o desactiva temporalmente todos los parches sin borrarlos.",
+                "Enable or temporarily disable all installed patches without deleting them.",
+                "Aktifkan atau matikan sementara semua patch terpasang tanpa menghapusnya."), 12, 0xFFAABBD2, false);
+        masterDesc.setPadding(0, dp(6), 0, dp(12));
+        masterCard.addView(masterDesc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout masterBtns = new LinearLayout(this);
+        masterBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button enBtn = patchAccentBtn(tr("Activo", "Enabled", "Aktif"), patchesOn);
+        enBtn.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            GameFiles.setPatchesEnabled(this, true);
+            refresh();
+        });
+        Button disBtn = patchAccentBtn(tr("Apagado", "Disabled", "Mati"), !patchesOn);
+        disBtn.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            GameFiles.setPatchesEnabled(this, false);
+            refresh();
+        });
+        masterBtns.addView(enBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams disLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        disLp.leftMargin = dp(8);
+        masterBtns.addView(disBtn, disLp);
+        masterCard.addView(masterBtns);
+
+        LinearLayout p105Card = patchCard();
+        p105Card.addView(patchCardHeader("sparkle", "Game Patch 1.05.02"));
+        String p105Status = !allowed
+                ? tr("Otorga permiso para comprobar archivos 1.05.", "Grant storage access to check 1.05 files.", "Izinkan penyimpanan untuk cek file 1.05.")
+                : has105
+                ? (patchesOn
+                    ? tr("Detectado: archivo de actualización 1.05 en la carpeta.", "Detected: 1.05 update file found in folder.", "Terdeteksi: file update 1.05 ditemukan di folder.")
+                    : tr("Detectado 1.05 (desactivado por el interruptor principal).", "1.05 detected (disabled by Master Switch).", "Patch 1.05 terdeteksi (dimatikan saklar utama)."))
+                : tr("Activo: 1.00 — Importa el archivo de actualización para subir a 1.05.02.",
+                    "Active: 1.00 — Import update file to upgrade to 1.05.02.",
+                    "Aktif: 1.00 — Impor file update untuk upgrade ke 1.05.02.");
+        TextView p105Desc = label(p105Status, 12, has105 && patchesOn ? 0xFF5EEAD4 : 0xFFAABBD2, false);
+        p105Desc.setPadding(0, dp(6), 0, dp(12));
+        p105Card.addView(p105Desc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        Button manage105 = patchOutlineBtn(tr("Gestionar Patch 1.05", "Manage Patch 1.05", "Kelola Patch 1.05"), false);
+        manage105.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            showInstallPatchPicker();
+        });
+        LinearLayout.LayoutParams m105Lp = new LinearLayout.LayoutParams(-2, dp(40));
+        p105Card.addView(manage105, m105Lp);
+
+        row1.addView(masterCard, new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams r1RightLp = new LinearLayout.LayoutParams(0, -1, 1f);
+        r1RightLp.leftMargin = dp(12);
+        row1.addView(p105Card, r1RightLp);
+        wrap.addView(row1, params(-2, 12));
+
+        // Row 2: Import Extracted Patch | Installed Patches (N)
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setBaselineAligned(false);
+
+        LinearLayout importCard = patchCard();
+        importCard.addView(patchCardHeader("layers", tr(
+                "Importar parche extraído", "Import Extracted Patch", "Impor Patch Hasil Ekstrak")));
+        TextView importDesc = label(tr(
+                "Tras extraer con ZArchiver, elige el archivo (.cpk, DpFileList.bin, EDIT o Xbox) o la carpeta y pulsa Agregar.",
+                "After extracting the patch with ZArchiver, select the extracted patch file (.cpk, DpFileList.bin, EDIT, or Xbox file) or folder, then tap Add Patch.",
+                "Setelah ekstrak patch pakai ZArchiver, pilih file patch (.cpk, DpFileList.bin, EDIT, atau file Xbox) atau folder, lalu ketuk Tambah Patch."), 12, 0xFFAABBD2, false);
+        importDesc.setPadding(0, dp(6), 0, dp(12));
+        importCard.addView(importDesc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout importBtns = new LinearLayout(this);
+        importBtns.setOrientation(LinearLayout.HORIZONTAL);
+        Button addFileBtn = patchAccentBtn(tr("Agregar archivo", "Add Patch File", "Tambah File Patch"), true);
+        addFileBtn.setTextSize(12);
+        addFileBtn.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            launchPatchFilePicker("*/*");
+        });
+        Button addFolderBtn = patchAccentBtn(tr("Agregar carpeta", "Add Patch Folder", "Tambah Folder Patch"), false);
+        addFolderBtn.setTextSize(12);
+        addFolderBtn.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            launchPatchFolderPicker();
+        });
+        importBtns.addView(addFileBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams afLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        afLp.leftMargin = dp(8);
+        importBtns.addView(addFolderBtn, afLp);
+        importCard.addView(importBtns);
+
+        LinearLayout installedCard = patchCard();
+        installedCard.addView(patchCardHeader("layers", tr(
+                "Parches instalados (" + mods.size() + ")",
+                "Installed Patches (" + mods.size() + ")",
+                "Patch Terpasang (" + mods.size() + ")")));
+        String instStatus = mods.isEmpty()
+                ? tr("Sin parches instalados aún. Usa 'Agregar archivo' para elegir un parche extraído.",
+                    "No patches installed yet. Use 'Add Patch File' to pick an extracted patch.",
+                    "Belum ada patch terpasang. Gunakan 'Tambah File Patch' untuk memilih patch hasil ekstrak.")
+                : tr(activeCount + " de " + mods.size() + " activos · " + GameFiles.shortPath(GameFiles.modsFolder(this)),
+                    activeCount + " of " + mods.size() + " active · " + GameFiles.shortPath(GameFiles.modsFolder(this)),
+                    activeCount + " dari " + mods.size() + " aktif · " + GameFiles.shortPath(GameFiles.modsFolder(this)));
+        TextView instDesc = label(instStatus, 12, 0xFFAABBD2, false);
+        instDesc.setPadding(0, dp(6), 0, dp(12));
+        installedCard.addView(instDesc, new LinearLayout.LayoutParams(-1, 0, 1f));
+        Button manageBtn = patchOutlineBtn(tr("Gestionar parches", "Manage Patches", "Kelola Patch"), false);
+        manageBtn.setOnClickListener(v -> {
+            if (!allowed) { GameFiles.askAccess(this, ASK_ACCESS); return; }
+            showMods(true);
+        });
+        installedCard.addView(manageBtn, new LinearLayout.LayoutParams(-2, dp(40)));
+
+        row2.addView(importCard, new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams r2RightLp = new LinearLayout.LayoutParams(0, -1, 1f);
+        r2RightLp.leftMargin = dp(12);
+        row2.addView(installedCard, r2RightLp);
+        wrap.addView(row2, params(-2, 12));
     }
 
     private void buildFilesTab(boolean allowed, String problem) {
@@ -824,31 +961,294 @@ public final class LauncherActivity extends Activity {
         b.setOnDismissListener(d -> refresh()).show();
     }
 
+    private void launchPatchFilePicker(String mimeType) {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(mimeType), PICK_PATCH);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, tr("No hay selector de archivos.", "No file picker is available.", "Tidak ada pemilih file."), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void launchPatchFolderPicker() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_PATCH_FOLDER);
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, tr("No hay selector de carpetas.", "No folder picker is available.", "Tidak ada pemilih folder."), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void showInstallPatchPicker() {
         new AlertDialog.Builder(this).setTitle(tr("Instalar patch", "Install patch", "Pasang patch"))
                 .setItems(new String[]{
-                        tr("Archivo CPK", "CPK file", "File CPK"),
+                        tr("Archivo CPK / patch", "CPK / patch file", "File CPK / patch"),
                         tr("ZIP con CPK", "ZIP containing CPK", "ZIP berisi CPK"),
                         tr("Carpeta de patch", "Patch folder", "Folder patch")
                 }, (d, which) -> {
-                    if (which == 2) {
-                        try {
-                            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_PATCH_FOLDER);
-                        } catch (android.content.ActivityNotFoundException e) {
-                            Toast.makeText(this, tr("No hay selector de carpetas.", "No folder picker is available.", "Tidak ada pemilih folder."), Toast.LENGTH_LONG).show();
-                        }
-                    } else {
-                        try {
-                            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                    .addCategory(Intent.CATEGORY_OPENABLE)
-                                    .setType(which == 0 ? "*/*" : "application/zip"), PICK_PATCH);
-                        } catch (android.content.ActivityNotFoundException e) {
-                            Toast.makeText(this, tr("No hay selector de archivos.", "No file picker is available.", "Tidak ada pemilih file."), Toast.LENGTH_LONG).show();
-                        }
-                    }
+                    if (which == 2) launchPatchFolderPicker();
+                    else launchPatchFilePicker(which == 0 ? "*/*" : "application/zip");
                 }).setNegativeButton(tr("Cancelar", "Cancel", "Batal"), null).show();
+    }
+
+    private View cyanCrimsonDivider() {
+        View line = new View(this);
+        GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { 0xFF06B6D4, 0xFF38BDF8, 0xFFE11D48 });
+        gd.setCornerRadius(dp(2));
+        line.setBackground(gd);
+        return line;
+    }
+
+    private LinearLayout patchCard() {
+        LinearLayout c = column();
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xDC081020);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), 0x660EA5E9);
+        c.setBackground(bg);
+        return c;
+    }
+
+    private LinearLayout patchCardHeader(String iconKind, String title) {
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(new MiniIconView(this, iconKind, 0xFF22D3EE), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView tv = label(title, 15, Color.WHITE, true);
+        tv.setPadding(dp(8), 0, 0, 0);
+        head.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+        return head;
+    }
+
+    private Button patchAccentBtn(String text, boolean activeCrimson) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(12), 0, dp(12), 0);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        GradientDrawable bg = new GradientDrawable();
+        if (activeCrimson) {
+            bg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+            bg.setColors(new int[] { 0xFFF43F5E, 0xFFE11D48 });
+            bg.setStroke(dp(1), 0x66FDA4AF);
+        } else {
+            bg.setColor(0xCC0D1729);
+            bg.setStroke(dp(1), 0xFF334155);
+        }
+        bg.setCornerRadius(dp(10));
+        b.setBackground(bg);
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private Button patchOutlineBtn(String text, boolean fullWidth) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(0xFFE2E8F0);
+        b.setTextSize(13);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setPadding(dp(18), 0, dp(18), 0);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(fullWidth ? 0xE60B1628 : 0xCC0A1628);
+        bg.setStroke(dp(1), 0xAA0EA5E9);
+        bg.setCornerRadius(dp(10));
+        b.setBackground(bg);
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private void showControlsGuide() {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout panel = column();
+        panel.setPadding(dp(20), dp(16), dp(20), dp(18));
+        GradientDrawable pBg = new GradientDrawable();
+        pBg.setColor(0xF6091122);
+        pBg.setCornerRadius(dp(20));
+        pBg.setStroke(dp(2), 0xFF0EA5E9);
+        panel.setBackground(pBg);
+
+        // Header: gamepad icon + title
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(new MiniIconView(this, "gamepad", 0xFF22D3EE), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView title = label(tr(
+                "Guía completa de controles — PES 2018",
+                "Complete Controls Guide — PES 2018",
+                "Panduan Kontrol Lengkap — PES 2018"), 19, Color.WHITE, true);
+        title.setPadding(dp(10), 0, 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        panel.addView(header);
+        panel.addView(cyanCrimsonDivider(), params(dp(2), 10));
+
+        // 2x5 Grid of 10 PES 2018 controls
+        final String[][] items = new String[][] {
+                { "A", "0xFF10F0A0", tr("Pase / Presión", "Pass / Press", "Umpan / Tekan"),
+                        tr("Pase raso en ataque · Presionar defensa", "Short ground pass on attack · Press defender", "Umpan pendek saat menyerang · Tekan lawan") },
+                { "B", "0xFFFF4D6D", tr("Centro / Entrada", "Cross / Slide", "Umpan Silang / Tekel"),
+                        tr("Pase alto y centro · Entrada en defensa", "Lofted pass & cross · Slide Tackle on defense", "Umpan lambung & silang · Tekel luncur") },
+                { "X", "0xFF38BDF8", tr("Tiro / Despeje", "Shoot / Clear", "Tembak / Sapu"),
+                        tr("Disparo a puerta · Despejar en defensa", "Shot on goal · Clear ball from defense", "Tendang ke gawang · Buang bola di belakang") },
+                { "Y", "0xFFFACC15", tr("Pase al hueco", "Through Ball", "Umpan Terobosan"),
+                        tr("Pase al espacio · Salir el portero", "Through pass into space · Rush goalkeeper", "Umpan ke ruang kosong · Majukan kiper") },
+                { "LB", "0xFF3B82F6", tr("Cambiar jugador", "Switch Player", "Ganti Pemain"),
+                        tr("Cambio rápido al jugador más cercano", "Instant cursor switch to nearest player", "Ganti kursor cepat ke pemain terdekat") },
+                { "RB", "0xFFF43F5E", tr("Correr (Sprint)", "Sprint", "Lari Cepat"),
+                        tr("Correr (o empuja el stick al borde)", "Sprint (or push left stick to edge for Auto Sprint)", "Lari cepat (atau dorong stik kiri ke tepi)") },
+                { "RT", "0xFF22D3EE", tr("Regate fino", "Finesse Dribble", "Dribble Halus"),
+                        tr("Control cercano con el stick izquierdo", "Close ball control & dribbling with left stick", "Kontrol bola dekat dengan stik kiri") },
+                { "LT", "0xFF60A5FA", tr("Control manual", "Manual Aim", "Arah Manual"),
+                        tr("Pase y tiro en dirección manual total", "Full manual passing & shooting direction", "Arah umpan & tembakan manual penuh") },
+                { "R3", "0xFFA78BFA", tr("Filigranas", "Skill Moves", "Trik Skill"),
+                        tr("Regates y fintas con el stick derecho", "Individual skills & feints with right stick", "Skill & goce individu dengan stik kanan") },
+                { "▲▼", "0xFFFBBF24", tr("Mentalidad", "Team Mentality", "Mentalitas Tim"),
+                        tr("Cambio rápido entre ultra defensivo y ataque", "Quick switch from Ultra Defensive to All-Out Attack", "Ganti cepat dari Bertahan ke Menyerang") }
+        };
+
+        ScrollView scroller = new ScrollView(this);
+        scroller.setVerticalScrollBarEnabled(false);
+        LinearLayout grid = column();
+        grid.setPadding(0, dp(10), 0, dp(10));
+        for (int i = 0; i < items.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setBaselineAligned(false);
+            row.addView(guideTile(items[i][0], Long.decode(items[i][1]).intValue(), items[i][2], items[i][3]),
+                    new LinearLayout.LayoutParams(0, -1, 1f));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, -1, 1f);
+            rp.leftMargin = dp(10);
+            row.addView(guideTile(items[i + 1][0], Long.decode(items[i + 1][1]).intValue(), items[i + 1][2], items[i + 1][3]), rp);
+            grid.addView(row, params(-2, i == 0 ? 0 : 8));
+        }
+        scroller.addView(grid);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        sp.topMargin = dp(2);
+        panel.addView(scroller, sp);
+
+        Button closeBtn = patchAccentBtn(tr(
+                "Entendido — Cerrar", "Got It — Close", "Mengerti — Tutup"), true);
+        closeBtn.setTextSize(14);
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        panel.addView(closeBtn, params(dp(44), 6));
+
+        dialog.setContentView(panel);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            int width = Math.round(getResources().getDisplayMetrics().widthPixels * 0.9f);
+            int maxH = Math.round(getResources().getDisplayMetrics().heightPixels * 0.9f);
+            w.setLayout(width, Math.min(maxH, dp(520)));
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.dimAmount = 0.72f;
+            w.setAttributes(lp);
+        }
+        dialog.show();
+    }
+
+    private LinearLayout guideTile(String badgeText, int badgeColor, String title, String subtitle) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xE60C1628);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), 0xFF233856);
+        tile.setBackground(bg);
+
+        TextView badge = label(badgeText, badgeText.length() > 1 ? 11 : 14, 0xFF07111F, true);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(badgeColor);
+        badge.setBackground(circle);
+        tile.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
+
+        LinearLayout texts = column();
+        texts.setPadding(dp(10), 0, 0, 0);
+        texts.addView(label(title, 13, Color.WHITE, true));
+        TextView sub = label(subtitle, 10, 0xFF94A3B8, false);
+        sub.setMaxLines(2);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(sub);
+        tile.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+        return tile;
+    }
+
+    /** Crisp inline vector icons for Patches cards and Controls Guide header. */
+    private static final class MiniIconView extends View {
+        private final String kind;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+
+        MiniIconView(android.content.Context ctx, String kind, int color) {
+            super(ctx);
+            this.kind = kind;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            float s = Math.min(w, h) / 24f;
+            paint.setStrokeWidth(Math.max(2f, 2.2f * s));
+            if ("layers".equals(kind)) {
+                path.reset();
+                path.moveTo(12 * s, 3 * s);
+                path.lineTo(21 * s, 8 * s);
+                path.lineTo(12 * s, 13 * s);
+                path.lineTo(3 * s, 8 * s);
+                path.close();
+                c.drawPath(path, paint);
+                path.reset();
+                path.moveTo(3 * s, 12.5f * s);
+                path.lineTo(12 * s, 17.5f * s);
+                path.lineTo(21 * s, 12.5f * s);
+                c.drawPath(path, paint);
+                path.reset();
+                path.moveTo(3 * s, 16.5f * s);
+                path.lineTo(12 * s, 21.5f * s);
+                path.lineTo(21 * s, 16.5f * s);
+                c.drawPath(path, paint);
+            } else if ("sparkle".equals(kind)) {
+                path.reset();
+                path.moveTo(12 * s, 3 * s);
+                path.lineTo(14.5f * s, 9.5f * s);
+                path.lineTo(21 * s, 12 * s);
+                path.lineTo(14.5f * s, 14.5f * s);
+                path.lineTo(12 * s, 21 * s);
+                path.lineTo(9.5f * s, 14.5f * s);
+                path.lineTo(3 * s, 12 * s);
+                path.lineTo(9.5f * s, 9.5f * s);
+                path.close();
+                c.drawPath(path, paint);
+            } else if ("gamepad".equals(kind)) {
+                RectF body = new RectF(2 * s, 6.5f * s, 22 * s, 17.5f * s);
+                c.drawRoundRect(body, 5 * s, 5 * s, paint);
+                c.drawLine(6 * s, 12 * s, 10 * s, 12 * s, paint);
+                c.drawLine(8 * s, 10 * s, 8 * s, 14 * s, paint);
+                paint.setStyle(Paint.Style.FILL);
+                c.drawCircle(15.5f * s, 11 * s, 1.1f * s, paint);
+                c.drawCircle(18 * s, 13 * s, 1.1f * s, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            }
+        }
     }
 
     private void showDrivers() {
