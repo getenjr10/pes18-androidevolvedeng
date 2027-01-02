@@ -26912,16 +26912,32 @@ uint32_t ReadBackResolveImageLocked(HostTexture *t, const TextureFetch &fetch) {
     bytes += (uint64_t(row) * texel_bytes * h + 511) & ~uint64_t(511);  // 512-byte aligned placements
   }
   const bool fast = Pes18WriteBackFastOn();  // PES18-NX (2026-12-20, pes18_writeback_fast)
-  std::unique_ptr<plume::RenderBuffer> readback = s.device->createBuffer(
-      fast ? plume::RenderBufferDesc::ReadbackBuffer(bytes, plume::RenderBufferFlag::HOST_CACHED)
-           : plume::RenderBufferDesc::ReadbackBuffer(bytes));
+  // Reuse a growing readback buffer (like g_resolve_readback_buffer) to avoid per-resolve Vulkan allocations
+  // during Exhibition club select when kits, crests, and UI cards are resolved in bursts.
+  static plume::RenderDevice *wb_device = nullptr;
+  static plume::RenderBuffer *wb_buffer = nullptr;
+  static uint64_t wb_capacity = 0;
+  static bool wb_fast = false;
+  if (wb_device != s.device.get() || !wb_buffer || wb_capacity < bytes || wb_fast != fast) {
+    if (wb_device == s.device.get() && wb_buffer)
+      Video::RetireLocked(std::unique_ptr<plume::RenderBuffer>(wb_buffer));
+    const uint64_t alloc = (std::max<uint64_t>(bytes, 1024u * 1024u) + 0xFFFFFu) & ~uint64_t(0xFFFFFu);
+    wb_buffer = s.device
+                    ->createBuffer(fast ? plume::RenderBufferDesc::ReadbackBuffer(alloc, plume::RenderBufferFlag::HOST_CACHED)
+                                        : plume::RenderBufferDesc::ReadbackBuffer(alloc))
+                    .release();
+    wb_device = wb_buffer ? s.device.get() : nullptr;
+    wb_capacity = wb_buffer ? alloc : 0;
+    wb_fast = fast;
+  }
+  plume::RenderBuffer *readback = wb_buffer;
   if (!readback)
     return 0;
   TransitionTextureLocked(t, plume::RenderTextureLayout::COPY_SOURCE);
   for (u32 l = 0; l < levels; ++l) {
     const plume::RenderBox box(0, 0, int32_t(lv[l].w), int32_t(lv[l].h));
     s.command_list->copyTextureRegion(
-        plume::RenderTextureCopyLocation::PlacedFootprint(readback.get(), hf, lv[l].w, lv[l].h, 1, lv[l].row_texels,
+        plume::RenderTextureCopyLocation::PlacedFootprint(readback, hf, lv[l].w, lv[l].h, 1, lv[l].row_texels,
                                                            lv[l].offset),
         plume::RenderTextureCopyLocation::Subresource(t->texture.get(), l), 0, 0, 0, &box);
   }
@@ -27005,7 +27021,6 @@ uint32_t ReadBackResolveImageLocked(HostTexture *t, const TextureFetch &fetch) {
   }
   if (data)
     readback->unmap();
-  Video::RetireLocked(std::move(readback));
   {  // PES18-NX (pes18_diag_writeback)
     using ms = std::chrono::duration<double, std::milli>;
     const auto wb_t3 = std::chrono::steady_clock::now();
