@@ -1,5 +1,8 @@
 # PES 2018 Android Evolved: tus ajustes avanzados. Los habituales (carpetas, resolucion, idioma, driver) estan en el
 # lanzador. Borra este archivo y el juego lo vuelve a escribir.
 
+# Catat penyebab wait/stall untuk frame >= 100 ms di log ("[pes18 stall]") tanpa membebani frame normal 60 FPS.
+pes18_stall_notes = 100
+
 
 

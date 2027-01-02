@@ -12,6 +12,8 @@ banjo_show_profiler = false
 banjo_show_fps = false
 banjo_stall_watch_seconds = 0
 banjo_cpu_profiler = false
+# Log wait details ("[pes18 stall]") for frames >= 100 ms to diagnose Exhibition Club Select stalls.
+pes18_stall_notes = 100
 
 kernel_deferred_overlapped_delay_ms = 100
 msaa_level = 1
